@@ -10,10 +10,10 @@ from urllib.request import urlopen, Request
 from urllib.error import HTTPError
 
 import chromadb
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 from core.gateway.rag import LocalEmbeddingFunction
 
-CHROMA_DIR = Path(__file__).parent.parent.parent / "examples" / "cmmc-buddy" / "data" / "chroma"
+CHROMA_DIR = Path(__file__).parent.parent / "data" / "chroma"
 SAVE_DIR = Path("/tmp/praxis-azure-fetched")
 
 REPO = "MicrosoftDocs/azure-docs"

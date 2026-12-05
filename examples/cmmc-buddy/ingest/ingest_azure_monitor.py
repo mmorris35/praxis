@@ -8,10 +8,10 @@ import time
 from pathlib import Path
 
 import chromadb
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 from core.gateway.rag import LocalEmbeddingFunction
 
-CHROMA_DIR = Path(__file__).parent.parent.parent / "examples" / "cmmc-buddy" / "data" / "chroma"
+CHROMA_DIR = Path(__file__).parent.parent / "data" / "chroma"
 WORK_DIR = Path("/tmp/praxis-azure-ingest2")
 
 REPOS = [
