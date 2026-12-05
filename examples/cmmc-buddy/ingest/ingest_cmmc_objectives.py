@@ -10,7 +10,7 @@ STRUCTURED_DIR = DATA_DIR / "structured"
 CHROMA_DIR = DATA_DIR / "chroma"
 
 class OllamaEmbedding:
-    def __init__(self, model="nomic-embed-text", base_url="http://100.87.147.89:11434"):
+    def __init__(self, model="nomic-embed-text", base_url="http://localhost:11434"):
         self.model = model
         self.base_url = base_url
     def __call__(self, input):
