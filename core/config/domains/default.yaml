@@ -10,6 +10,8 @@ expert_key_env: "PRAXIS_EXPERT_KEY"
 amp_agent: "praxis"
 amp_tags: ["refinement"]
 amp_title_prefix: "Refinement: "
+# Heading over the retrieved passages in the user message (optional; default "Sources").
+context_header: "Sources"
 # Control-number lookup, before semantic search, in every collection: a dotted
 # number (3.13.11) or a family-number id (AU-6, AC-2.1) in the question fetches
 # the chunks whose control_id metadata equals it. Those chunks lead the results.

@@ -68,7 +68,8 @@ def _tokenizer_count(url: str, text: str) -> int:
 
 
 def user_message(question: str, context: str) -> str:
-    return f"## Guideline Excerpts\n\n{context}\n\n## Question\n\n{question}"
+    """The user turn: the profile's context_header over the passages, then the question."""
+    return f"## {get_domain()['context_header']}\n\n{context}\n\n## Question\n\n{question}"
 
 
 def _api_key(provider: str, cfg: dict) -> str:

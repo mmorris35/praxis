@@ -1,7 +1,8 @@
 """Domain profiles: everything domain-specific the gateway uses, loaded from data.
 
 A profile lives at core/config/domains/<id>.yaml and is selected by `domain:`
-in core/config/gateway.yaml (absent means `default`).
+in core/config/gateway.yaml. `domain:` is required: without it the gateway
+refuses to start rather than silently picking a profile.
 """
 
 import re
@@ -23,6 +24,10 @@ FIELDS = (
     "amp_title_prefix",  # AMP lesson title prefix
     "exact_id",          # list of exact-ID rules, see _check_exact_id
 )
+# Optional fields and their defaults.
+OPTIONAL = {
+    "context_header": "Sources",  # heading over the retrieved passages in the user message
+}
 
 _config = None
 _active = None
@@ -47,6 +52,9 @@ def load_domain(domain_id: str) -> dict:
     if missing:
         raise ValueError(f"domain {domain_id!r}: profile is missing {', '.join(missing)}")
     profile["exact_id"] = _check_exact_id(domain_id, profile["exact_id"] or [])
+    for key, default in OPTIONAL.items():
+        if not profile.get(key):
+            profile[key] = default
     return profile
 
 
@@ -84,8 +92,12 @@ def _check_exact_id(domain_id: str, rules: list) -> list[dict]:
 
 
 def get_domain() -> dict:
-    """The active profile, per `domain:` in gateway.yaml."""
+    """The active profile, per `domain:` in gateway.yaml (required)."""
     global _active
     if _active is None:
-        _active = load_domain(_load_config().get("domain") or "default")
+        domain_id = _load_config().get("domain")
+        if not domain_id:
+            raise ValueError("domain is not set: add `domain: <id>` to core/config/gateway.yaml "
+                             f"(a profile in {DOMAINS_DIR}, e.g. `domain: default`)")
+        _active = load_domain(domain_id)
     return _active

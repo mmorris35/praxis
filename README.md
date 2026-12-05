@@ -260,7 +260,8 @@ Agents get `knowledge_search` as a tool — they call it instead of guessing at 
 
 The gateway (`core/gateway`) holds no domain knowledge. Everything a domain
 changes lives in a profile, `core/config/domains/<id>.yaml`, selected with
-`domain: <id>` in `core/config/gateway.yaml` (absent means `default`):
+`domain: <id>` in `core/config/gateway.yaml`. `domain:` is required, like
+`llm.provider`: the gateway and the MCP server refuse to start without it.
 
 | Field | Used for |
 |-------|----------|
@@ -271,6 +272,7 @@ changes lives in a profile, `core/config/domains/<id>.yaml`, selected with
 | `expert_key_env` | env var holding the refinement key |
 | `amp_agent`, `amp_tags`, `amp_title_prefix` | AMP agent name, lesson tags and lesson title prefix |
 | `exact_id` | list of exact-ID rules (below); `[]` means semantic search only |
+| `context_header` | optional heading over the retrieved passages in the user message (default `Sources`) |
 
 An `exact_id` rule finds references in the question and fetches those chunks
 before semantic search:

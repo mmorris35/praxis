@@ -42,6 +42,8 @@ expert_key_env: "CMMC_EXPERT_KEY"
 amp_agent: "cmmc-buddy"
 amp_tags: ["refinement", "cmmc", "800-171"]
 amp_title_prefix: "CMMC refinement: "
+# Heading over the retrieved passages; the system prompt above refers to it.
+context_header: "Guideline Excerpts"
 # An exact-ID rule applies to collections whose name contains any
 # collection_match entry ("@primary" = the rag.collection in gateway.yaml,
 # "@all" = every collection). Each reference that ref_patterns find in the

@@ -1,5 +1,6 @@
 # Domain profile: core/config/domains/<domain>.yaml (persona, refusal text,
-# tags, exact-ID rules). See README "Domains" for the shipped profiles.
+# tags, exact-ID rules). Required: the gateway and MCP server refuse to start
+# without it. See README "Domains" for the shipped profiles.
 domain: default
 
 rag:

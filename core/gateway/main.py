@@ -29,22 +29,22 @@ get_domain()
 # --- Logging ---
 LOG_DIR = Path(__file__).parent.parent / "logs"
 LOG_DIR.mkdir(exist_ok=True)
-security_log = logging.getLogger("jmo.security")
+security_log = logging.getLogger("praxis.security")
 security_log.setLevel(logging.INFO)
 _handler = logging.FileHandler(LOG_DIR / "security.log")
 _handler.setFormatter(logging.Formatter("%(asctime)s | %(message)s"))
 security_log.addHandler(_handler)
 
-app = FastAPI(title="JMO — AMP Gateway", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Praxis — AMP Gateway", docs_url=None, redoc_url=None, openapi_url=None)
 
 # --- Security layers ---
 
 # 1. Rate limiting (per IP) — tiered
 _rate_limits: dict[str, list[float]] = defaultdict(list)
 RATE_WINDOW = 60  # seconds
-RATE_CHAT = int(os.environ.get("JMO_RATE_CHAT", "15"))       # chat requests/min
-RATE_REFINE = int(os.environ.get("JMO_RATE_REFINE", "5"))  # refinements/min
-RATE_GLOBAL = int(os.environ.get("JMO_RATE_GLOBAL", "5"))    # any endpoint/min for banned IPs
+RATE_CHAT = int(os.environ.get("PRAXIS_RATE_CHAT", "15"))    # chat requests/min
+RATE_REFINE = int(os.environ.get("PRAXIS_RATE_REFINE", "5"))  # refinements/min
+RATE_GLOBAL = int(os.environ.get("PRAXIS_RATE_GLOBAL", "5")) # any endpoint/min for banned IPs
 
 # Auto-ban: IPs that hit honeypot paths or too many 404s
 _banned_ips: dict[str, float] = {}  # ip -> ban_until timestamp
@@ -258,7 +258,7 @@ async def api_refine(req: RefinementRequest, request: Request):
     if EXPERT_KEY and req.key != EXPERT_KEY:
         security_log.warning(f"BAD_EXPERT_KEY ip={client_ip}")
         return JSONResponse(status_code=403, content={
-            "error": "Refinement key required. Only authorized experts can teach JMO."
+            "error": f"Refinement key required. Only authorized experts can teach {get_domain()['name']}."
         })
 
     # Rate limit refinements strictly
