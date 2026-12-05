@@ -1,0 +1,14 @@
+# Plain default domain profile. Copy this file to core/config/domains/<id>.yaml
+# and set `domain: <id>` in core/config/gateway.yaml to make your own.
+name: "Praxis"
+system_prompt: |-
+  Answer only from the passages given. Cite each claim with its source number. If the passages don't contain the answer, say so.
+# Empty: no topic gate. Blocked inputs get a generic "rephrase" message.
+refusal_message: ""
+refinement_tags: ["refinement"]
+expert_key_env: "PRAXIS_EXPERT_KEY"
+amp_agent: "praxis"
+amp_tags: ["refinement"]
+amp_title_prefix: "Refinement: "
+# No exact-ID rules: retrieval is semantic only.
+exact_id: []

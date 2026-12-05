@@ -6,6 +6,8 @@ import yaml
 from pathlib import Path
 from chromadb.api.types import EmbeddingFunction, Documents, Embeddings
 
+from .domain import get_domain
+
 _client = None
 _collections = {}
 _config = None
@@ -64,6 +66,8 @@ def _rerank(query: str, chunks: list[dict], top_k: int) -> list[dict]:
     pairs = [(query, c["text"]) for c in chunks]
     scores = reranker.predict(pairs)
     scored = sorted(zip(scores, chunks), key=lambda x: x[0], reverse=True)
+    for score, c in scored:
+        c["score"] = float(score)
     return [c for _, c in scored[:top_k]]
 
 
@@ -109,6 +113,19 @@ def _extract_control_refs(query):
     return list(set(refs))
 
 
+def _exact_id_patterns(col_name: str, primary: str) -> list[str]:
+    """id_patterns of the domain's exact-ID rules that apply to this collection."""
+    patterns = []
+    for rule in get_domain()["exact_id"] or []:
+        matches = rule["collection_match"]
+        if isinstance(matches, str):
+            matches = [matches]
+        hit = any(col_name == primary if m == "@primary" else m in col_name for m in matches)
+        if hit and rule["id_pattern"] not in patterns:
+            patterns.append(rule["id_pattern"])
+    return patterns
+
+
 def retrieve(query: str, top_k: int = None, expand: bool = False) -> list[dict]:
     """Hybrid retrieval across all configured collections."""
     cfg = _load_config()["rag"]
@@ -124,31 +141,33 @@ def retrieve(query: str, top_k: int = None, expand: bool = False) -> list[dict]:
         except Exception:
             continue
 
-        # Exact control reference match (only for cmmc/nist collections)
-        if "cmmc" in col_name or "nist" in col_name or col_name == cfg["collection"]:
+        # Exact control reference match (only where a domain exact-ID rule applies)
+        id_patterns = _exact_id_patterns(col_name, cfg["collection"])
+        if id_patterns:
             control_refs = _extract_control_refs(query)
             for ref in control_refs:
-                cmmc_id = f"CMMC_{ref.upper()}"
-                try:
-                    exact = col.get(ids=[cmmc_id])
-                    if exact["documents"]:
-                        for i, doc in enumerate(exact["documents"]):
-                            chunk_id = exact["ids"][i]
-                            meta = exact["metadatas"][i]
-                            seen_ids[chunk_id] = ({
-                                "id": chunk_id,
-                                "text": doc,
-                                "source": meta.get("source", ""),
-                                "agency": meta.get("source", ""),
-                                "section": meta.get("control_id", ""),
-                                "control_id": meta.get("control_id", ""),
-                                "control_title": meta.get("control_title", ""),
-                                "start_page": "",
-                                "end_page": "",
-                                "distance": 0,
-                            }, 0)
-                except:
-                    pass
+                for id_pattern in id_patterns:
+                    exact_id = id_pattern.replace("{ref}", ref.upper())
+                    try:
+                        exact = col.get(ids=[exact_id])
+                        if exact["documents"]:
+                            for i, doc in enumerate(exact["documents"]):
+                                chunk_id = exact["ids"][i]
+                                meta = exact["metadatas"][i]
+                                seen_ids[chunk_id] = ({
+                                    "id": chunk_id,
+                                    "text": doc,
+                                    "source": meta.get("source", ""),
+                                    "agency": meta.get("source", ""),
+                                    "section": meta.get("control_id", ""),
+                                    "control_id": meta.get("control_id", ""),
+                                    "control_title": meta.get("control_title", ""),
+                                    "start_page": "",
+                                    "end_page": "",
+                                    "distance": 0,
+                                }, 0)
+                    except:
+                        pass
 
                 try:
                     exact = col.get(where={"control_id": ref})

@@ -28,7 +28,7 @@ export OLLAMA_URL="http://localhost:11434"  # or your Ollama server
 export NELLIE_URL="http://localhost:8765"   # or your Nellie server
 
 # Ingest data
-python -m core.ingest.ingest_full
+PYTHONPATH=../.. python ingest/ingest_full.py
 
 # Run
 uvicorn core.gateway.main:app --port 8081

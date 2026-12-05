@@ -6,9 +6,9 @@ import requests
 import chromadb
 from pathlib import Path
 
-DATA_DIR = Path(__file__).parent.parent.parent / "examples" / "cmmc-buddy" / "data"
+DATA_DIR = Path(__file__).parent.parent / "data"
 STRUCTURED_DIR = DATA_DIR / "structured"
-CHROMA_DIR = Path(__file__).parent.parent.parent / "examples" / "cmmc-buddy" / "data" / "chroma"
+CHROMA_DIR = Path(__file__).parent.parent / "data" / "chroma"
 
 # Load 800-171 to 800-53 mappings
 MAPPING_FILE = STRUCTURED_DIR / "800-171-to-800-53-mapping.json"

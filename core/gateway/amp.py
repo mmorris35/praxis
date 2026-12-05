@@ -1,12 +1,18 @@
-"""AMP (Agent Memory Protocol) integration — DISABLED for CMMC-Buddy until we have CMMC-specific lessons."""
+"""AMP (Agent Memory Protocol) integration. Recall is disabled until each domain has its own lesson set."""
 
 import os
 import json
 import requests
 from typing import Optional
 
+from .domain import get_domain
+
 NELLIE_URL = os.environ.get("AMP_SERVER_URL", "http://100.87.147.89:8765")
-AGENT_NAME = os.environ.get("AMP_AGENT", "cmmc-buddy")
+
+
+def agent_name() -> str:
+    """AMP agent name: $AMP_AGENT, else the domain profile's amp_agent."""
+    return os.environ.get("AMP_AGENT") or get_domain()["amp_agent"]
 
 
 def _invoke(tool: str, arguments: dict) -> Optional[dict]:
@@ -27,22 +33,23 @@ def _invoke(tool: str, arguments: dict) -> Optional[dict]:
 
 
 def recall(question: str, top_k: int = 5) -> list[dict]:
-    """Pre-inference: DISABLED - return empty until we have CMMC-specific lessons.
-    This prevents JMO mortgage lessons from polluting CMMC answers."""
+    """Pre-inference: DISABLED - return empty until each domain has its own lessons.
+    This keeps one domain's lessons out of another domain's answers."""
     return []
 
 
 def learn(question: str, refinement: str, original_answer: str = "", tags: list[str] = None) -> Optional[str]:
-    """Post-inference: store a refinement as an AMP lesson for CMMC-Buddy."""
+    """Post-inference: store a refinement as an AMP lesson for the active domain."""
     content = f"Q: {question}\n\nRefinement: {refinement}"
     if original_answer:
         content += f"\n\nOriginal (wrong) answer: {original_answer}"
 
+    domain = get_domain()
     if tags is None:
-        tags = ["refinement", "cmmc", "800-171"]
+        tags = list(domain["amp_tags"])
 
     result = _invoke("add_lesson", {
-        "title": f"CMMC refinement: {question[:50]}...",
+        "title": f"{domain['amp_title_prefix']}{question[:50]}...",
         "content": content,
         "tags": tags,
         "severity": "info",
