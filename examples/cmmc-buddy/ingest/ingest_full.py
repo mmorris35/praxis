@@ -1,22 +1,17 @@
 #!/usr/bin/env python3
-"""Full ingest with mappings and all frameworks."""
+"""Full ingest of the OSCAL catalogs in data/structured (one chunk per control).
+Every chunk records the catalog file it came from (source_url)."""
 import json
 import re
-import requests
+import sys
 import chromadb
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 STRUCTURED_DIR = DATA_DIR / "structured"
 CHROMA_DIR = Path(__file__).parent.parent / "data" / "chroma"
-
-# Load 800-171 to 800-53 mappings
-MAPPING_FILE = STRUCTURED_DIR / "800-171-to-800-53-mapping.json"
-if MAPPING_FILE.exists():
-    with open(MAPPING_FILE) as f:
-        MAPPINGS_171_TO_53 = json.load(f)
-else:
-    MAPPINGS_171_TO_53 = {}
 
 SOURCES = {
     "800-53-rev5.json": {"name": "NIST SP 800-53 Rev 5", "short": "800-53"},
@@ -26,6 +21,7 @@ SOURCES = {
 }
 
 from core.gateway.rag import LocalEmbeddingFunction
+from core.ingest.guard import add_chunks, file_source_url
 
 class LocalEmbedding:
     def __init__(self):
@@ -61,11 +57,6 @@ def extract_controls(data, source_info):
         if family_title:
             parts.append(f"Family: {family_title}")
         
-        # Add mapping info for 800-171
-        if source_info["short"] == "800-171" and trad_id in MAPPINGS_171_TO_53:
-            mapped = MAPPINGS_171_TO_53[trad_id]
-            parts.append(f"Maps to 800-53: {', '.join(mapped)}")
-        
         prose = extract_prose(control.get("parts", []))
         if prose:
             parts.append(prose)
@@ -76,6 +67,7 @@ def extract_controls(data, source_info):
                 "id": f"{source_info['short']}_{ctrl_id}",
                 "text": text,
                 "source": source_info["short"],
+                "source_url": source_info["source_url"],
                 "control_id": trad_id,
                 "control_title": title,
                 "family": family_id,
@@ -101,13 +93,13 @@ def main():
         print(f"Processing: {source_info['name']}")
         with open(filepath) as f:
             data = json.load(f)
-        chunks = extract_controls(data, source_info)
+        chunks = extract_controls(data, {**source_info, "source_url": file_source_url(filepath)})
         print(f"  {len(chunks)} controls")
         all_chunks.extend(chunks)
     
     print(f"\nTotal: {len(all_chunks)} controls")
     
-    # Create collection with nomic embeddings
+    # Create the collection with the gateway's embedding function
     client = chromadb.PersistentClient(path=str(CHROMA_DIR))
     try: client.delete_collection("cmmc-guidelines")
     except: pass
@@ -115,15 +107,17 @@ def main():
     ef = LocalEmbedding()
     collection = client.create_collection(name="cmmc-guidelines", embedding_function=ef)
     
-    print("Indexing with nomic-embed-text...")
+    print("Indexing...")
     batch_size = 50
     for i in range(0, len(all_chunks), batch_size):
         batch = all_chunks[i:i+batch_size]
-        collection.add(
+        add_chunks(
+            collection,
             ids=[c["id"] for c in batch],
             documents=[c["text"] for c in batch],
             metadatas=[{
                 "source": c["source"],
+                "source_url": c["source_url"],
                 "section": c["control_id"],
                 "control_id": c["control_id"],
                 "control_title": c["control_title"],

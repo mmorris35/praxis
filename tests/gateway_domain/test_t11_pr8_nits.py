@@ -1,6 +1,6 @@
 """T11: PR #8 follow-ups. `domain:` is required and refused by name at startup
-(gateway and MCP server); the passages heading in the user message comes from
-the profile's context_header (default "Sources")."""
+(gateway and MCP server). The passages heading is fixed ("Sources") and a
+profile that sets prompt text (system_prompt, context_header) is refused."""
 
 import asyncio
 import importlib
@@ -44,22 +44,23 @@ def test_t11_mcp_server_refuses_without_domain(monkeypatch):
     assert "domain is not set" in str(result.exception)
 
 
-@pytest.mark.parametrize("domain_id, header", [("default", "Sources"), ("cmmc", "Guideline Excerpts")])
-def test_t11_context_header_from_profile(configure, monkeypatch, domain_id, header):
+@pytest.mark.parametrize("domain_id", ["default", "cmmc"])
+def test_t11_passages_heading_is_fixed(configure, monkeypatch, domain_id):
     configure(domain_id, provider="anthropic")
     from gateway import llm
     fake = FakeAnthropic()
     monkeypatch.setattr(llm, "_make_client", lambda p, cfg: fake)
     asyncio.run(llm.chat("Q?", "[Source 1] doc"))
-    assert fake.calls[0]["messages"][0]["content"] == f"## {header}\n\n[Source 1] doc\n\n## Question\n\nQ?"
+    assert fake.calls[0]["messages"][0]["content"] == "## Sources\n\n[Source 1] doc\n\n## Question\n\nQ?"
 
 
-def test_t11_context_header_defaults_to_sources(tmp_path, monkeypatch):
+@pytest.mark.parametrize("field", ["system_prompt", "context_header"])
+def test_t11_profile_prompt_text_refused_by_name(tmp_path, monkeypatch, field):
     import yaml
     import gateway.domain as domain
 
     base = yaml.safe_load((domain.DOMAINS_DIR / "default.yaml").read_text())
-    base.pop("context_header", None)
-    (tmp_path / "plain.yaml").write_text(yaml.safe_dump(base))
+    (tmp_path / "chatty.yaml").write_text(yaml.safe_dump({**base, field: "You are an expert."}))
     monkeypatch.setattr(domain, "DOMAINS_DIR", tmp_path)
-    assert domain.load_domain("plain")["context_header"] == "Sources"
+    with pytest.raises(ValueError, match=field):
+        domain.load_domain("chatty")

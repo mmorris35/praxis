@@ -1,8 +1,8 @@
 # Plain default domain profile. Copy this file to core/config/domains/<id>.yaml
 # and set `domain: <id>` in core/config/gateway.yaml to make your own.
+# A profile holds data only. It carries no prompt text: every domain sends the
+# one instruction in core/config/instruction.txt.
 name: "Praxis"
-system_prompt: |-
-  Answer only from the passages given. Cite each claim with its source number. If the passages don't contain the answer, say so.
 # Empty: no topic gate. Blocked inputs get a generic "rephrase" message.
 refusal_message: ""
 refinement_tags: ["refinement"]
@@ -10,8 +10,6 @@ expert_key_env: "PRAXIS_EXPERT_KEY"
 amp_agent: "praxis"
 amp_tags: ["refinement"]
 amp_title_prefix: "Refinement: "
-# Heading over the retrieved passages in the user message (optional; default "Sources").
-context_header: "Sources"
 # Control-number lookup, before semantic search, in every collection: a dotted
 # number (3.13.11) or a family-number id (AU-6, AC-2.1) in the question fetches
 # the chunks whose control_id metadata equals it. Those chunks lead the results.

@@ -132,15 +132,6 @@ async function ask() {
     respDiv.className = 'response';
     respDiv.innerHTML = markdownBasic(data.response);
 
-    // AMP indicator
-    if (data.amp_lessons_used > 0) {
-      const badge = document.createElement('span');
-      badge.className = 'amp-indicator';
-      badge.textContent = `🧠 ${data.amp_lessons_used} lesson${data.amp_lessons_used > 1 ? 's' : ''} applied`;
-      respDiv.prepend(badge);
-      respDiv.prepend(document.createElement('br'));
-    }
-
     botDiv.appendChild(respDiv);
 
     // Sources
@@ -189,7 +180,7 @@ function showCorrectionForm(botDiv, btn) {
   keyInput.placeholder = 'Expert key (if required)';
   keyInput.style.cssText = 'padding:8px;border:1px solid #ddd;border-radius:6px;font-size:13px;width:180px;margin-right:8px;';
   const submit = document.createElement('button');
-  submit.textContent = 'Teach CMMC-Buddy';
+  submit.textContent = 'Send for review';
   submit.onclick = async () => {
     const correction = textarea.value.trim();
     if (!correction) return;
@@ -202,13 +193,12 @@ function showCorrectionForm(botDiv, btn) {
         body: JSON.stringify({
           question: lastQuestion,
           correction: correction,
-          original_answer: lastAnswer,
           key: keyInput.value,
         }),
       });
       const data = await resp.json();
-      if (data.status === 'learned') {
-        submit.textContent = '✅ Learned!';
+      if (data.status === 'recorded') {
+        submit.textContent = '✅ Sent for review';
         submit.className += ' success';
         textarea.disabled = true;
       } else {

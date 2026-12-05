@@ -2,8 +2,12 @@
 """Ingest NIST OSCAL JSON files into ChromaDB with proper chunking."""
 
 import json
+import sys
 import chromadb
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from core.ingest.guard import add_chunks, file_source_url
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 STRUCTURED_DIR = DATA_DIR / "structured"
@@ -76,6 +80,7 @@ def extract_controls(data, source_info):
                 "text": text,
                 "source": source_info["short"],
                 "source_name": source_info["name"],
+                "source_url": source_info["source_url"],
                 "control_id": ctrl_id,
                 "control_title": title,
                 "family": family_id,
@@ -131,6 +136,7 @@ def load_into_chroma(chunks, collection_name="cmmc-guidelines"):
         metadatas.append({
             "source": chunk["source"],
             "source_name": chunk["source_name"],
+            "source_url": chunk["source_url"],
             "section": chunk["control_id"],
             "control_id": chunk["control_id"],
             "control_title": chunk["control_title"],
@@ -142,7 +148,8 @@ def load_into_chroma(chunks, collection_name="cmmc-guidelines"):
     batch_size = 100
     for i in range(0, len(ids), batch_size):
         end = min(i + batch_size, len(ids))
-        collection.add(
+        add_chunks(
+            collection,
             ids=ids[i:end],
             documents=documents[i:end],
             metadatas=metadatas[i:end],
@@ -166,7 +173,7 @@ def main():
         with open(filepath) as f:
             data = json.load(f)
         
-        chunks = extract_controls(data, source_info)
+        chunks = extract_controls(data, {**source_info, "source_url": file_source_url(filepath)})
         print(f"  Extracted {len(chunks)} controls")
         
         # Show sample

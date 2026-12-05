@@ -18,7 +18,7 @@ if env_file.exists():
 
 from gateway.rag import retrieve, extract_sources
 from gateway.llm import chat, check_config
-from gateway.amp import recall, learn
+from gateway.amp import learn
 from gateway.domain import get_domain
 from gateway.context import build_context
 
@@ -179,7 +179,6 @@ class ChatRequest(BaseModel):
 class RefinementRequest(BaseModel):
     question: str
     refinement: str
-    original_answer: str = ""
     tags: list[str] = []
     key: str = ""
 
@@ -226,23 +225,17 @@ async def api_chat(req: ChatRequest, request: Request):
         return JSONResponse(status_code=400, content={"error": "Please ask a question."})
 
     try:
-        # Layer 5 (AMP) — Pre-inference recall
-        lessons = recall(req.message)
-
-        # Layer 1 (RAG) — Retrieve guideline chunks
+        # Retrieve passages; the prompt is the instruction, these passages
+        # (trimmed to llm.max_context_tokens if set) and the question.
         chunks = retrieve(req.message)
-
-        # Combine contexts (trimmed to llm.max_context_tokens if set)
-        full_context, lessons, chunks = build_context(req.message, lessons, chunks)
+        context, chunks = build_context(req.message, chunks)
         sources = extract_sources(chunks)
 
-        # Inference
-        response = await chat(req.message, full_context)
+        response = await chat(req.message, context)
 
         return {
             "response": response,
             "sources": sources,
-            "amp_lessons_used": len(lessons),
         }
     except Exception as e:
         traceback.print_exc()
@@ -251,14 +244,14 @@ async def api_chat(req: ChatRequest, request: Request):
 
 @app.post("/api/correct")
 async def api_refine(req: RefinementRequest, request: Request):
-    """Post-inference: teach the system a refinement via AMP."""
+    """Record a user-submitted refinement for a person to review. It never reaches a prompt or the index."""
     client_ip = request.client.host if request.client else "unknown"
 
     # Require refinement key
     if EXPERT_KEY and req.key != EXPERT_KEY:
         security_log.warning(f"BAD_EXPERT_KEY ip={client_ip}")
         return JSONResponse(status_code=403, content={
-            "error": f"Refinement key required. Only authorized experts can teach {get_domain()['name']}."
+            "error": f"Refinement key required. Only authorized experts can submit refinements to {get_domain()['name']}."
         })
 
     # Rate limit refinements strictly
@@ -279,12 +272,11 @@ async def api_refine(req: RefinementRequest, request: Request):
         lesson_id = learn(
             question=req.question,
             refinement=req.refinement,
-            original_answer=req.original_answer,
             tags=tags,
         )
         security_log.info(f"CORRECTION_SAVED ip={client_ip} lesson={lesson_id} question={req.question[:80]}")
         if lesson_id:
-            return {"status": "learned", "lesson_id": lesson_id}
+            return {"status": "recorded", "lesson_id": lesson_id}
         else:
             return JSONResponse(status_code=500, content={"error": "Failed to save lesson"})
     except Exception as e:
@@ -309,11 +301,10 @@ async def openai_compat(req: CompletionRequest, request: Request):
         security_log.warning(f"INJECTION_BLOCKED_COMPAT ip={client_ip}")
         return JSONResponse(status_code=400, content={"error": "invalid_request"})
 
-    lessons = recall(user_msg)
     chunks = retrieve(user_msg)
-    full_context, _, _ = build_context(user_msg, lessons, chunks)
+    context, _ = build_context(user_msg, chunks)
 
-    response = await chat(user_msg, full_context)
+    response = await chat(user_msg, context)
 
     return {
         "id": f"chatcmpl-{uuid.uuid4().hex[:8]}",

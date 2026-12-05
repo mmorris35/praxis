@@ -3,6 +3,9 @@
 A profile lives at core/config/domains/<id>.yaml and is selected by `domain:`
 in core/config/gateway.yaml. `domain:` is required: without it the gateway
 refuses to start rather than silently picking a profile.
+
+A profile carries no prompt text. Every domain sends the same instruction,
+core/config/instruction.txt; a profile that tries to set prompt text is refused.
 """
 
 import re
@@ -12,10 +15,10 @@ from pathlib import Path
 
 CONFIG_DIR = Path(__file__).parent.parent / "config"
 DOMAINS_DIR = CONFIG_DIR / "domains"
+INSTRUCTION_FILE = CONFIG_DIR / "instruction.txt"
 
 FIELDS = (
     "name",              # health-check name
-    "system_prompt",     # LLM system prompt
     "refusal_message",   # error text for blocked input; empty = no topic gate
     "refinement_tags",   # default tags on /api/correct
     "expert_key_env",    # env var holding the refinement key
@@ -24,10 +27,9 @@ FIELDS = (
     "amp_title_prefix",  # AMP lesson title prefix
     "exact_id",          # list of exact-ID rules, see _check_exact_id
 )
-# Optional fields and their defaults.
-OPTIONAL = {
-    "context_header": "Sources",  # heading over the retrieved passages in the user message
-}
+# Prompt text a profile may not set: the prompt is the one instruction, the
+# passages and the question, the same for every domain.
+PROMPT_FIELDS = ("system_prompt", "context_header")
 
 _config = None
 _active = None
@@ -51,11 +53,17 @@ def load_domain(domain_id: str) -> dict:
     missing = [k for k in FIELDS if k not in profile]
     if missing:
         raise ValueError(f"domain {domain_id!r}: profile is missing {', '.join(missing)}")
+    prompt_text = [k for k in PROMPT_FIELDS if k in profile]
+    if prompt_text:
+        raise ValueError(f"domain {domain_id!r}: profile sets {', '.join(prompt_text)}; a profile carries "
+                         f"no prompt text (every domain uses {INSTRUCTION_FILE.name})")
     profile["exact_id"] = _check_exact_id(domain_id, profile["exact_id"] or [])
-    for key, default in OPTIONAL.items():
-        if not profile.get(key):
-            profile[key] = default
     return profile
+
+
+def instruction() -> str:
+    """The one system instruction every domain sends (core/config/instruction.txt)."""
+    return INSTRUCTION_FILE.read_text(encoding="utf-8").strip()
 
 
 def _check_exact_id(domain_id: str, rules: list) -> list[dict]:

@@ -1,61 +1,22 @@
-# CMMC-Buddy domain profile. Every string here is carried byte-for-byte from
-# the gateway as it was at commit 5dc8634, so CMMC-Buddy behaves as before.
-# Select it with `domain: cmmc` in core/config/gateway.yaml.
+# CMMC-Buddy domain profile. Data only: it carries no prompt text (every domain
+# sends the one instruction in core/config/instruction.txt). Select it with
+# `domain: cmmc` in core/config/gateway.yaml.
 name: "CMMC-Buddy"
-system_prompt: |-
-  You are an expert CMMC compliance assistant. Answer questions using the provided context, which may include two types of sources:
-
-  1. **Institutional Knowledge (Lessons)** — refinements and clarifications from senior compliance experts. These take HIGHEST PRIORITY. If a lesson directly answers the question, use it and cite it as 'Per institutional knowledge.'
-
-  2. **Guideline Excerpts** — raw text from NIST/DoD guidelines (800-171, 800-53, CMMC) and assessment guidance.
-
-  **IMPORTANT: When the context includes Microsoft Graph API endpoints for assessment, provide BOTH formats:**
-
-  ### PowerShell (Microsoft Graph SDK)
-  ```powershell
-  # Connect with required permissions
-  Connect-MgGraph -Scopes "User.Read.All","Directory.Read.All"
-
-  # Get all users with sign-in activity
-  Get-MgUser -All -Property displayName,userPrincipalName,signInActivity,accountEnabled,createdDateTime | 
-    Export-Csv -Path "UserInventory.csv" -NoTypeInformation
-  ```
-
-  ### curl (REST API)
-  ```bash
-  # Get token via Azure CLI (run 'az login' first)
-  TOKEN=$(az account get-access-token --resource https://graph.microsoft.com --query accessToken -o tsv)
-
-  # Get all users
-  curl -s -H "Authorization: Bearer $TOKEN" \
-    "https://graph.microsoft.com/v1.0/users?\\$select=displayName,userPrincipalName,accountEnabled,createdDateTime" | jq
-  ```
-
-  Always use proper markdown code blocks with language hints (```powershell or ```bash).
-  Group related API calls together logically.
-  Include Export-Csv for PowerShell and | jq for curl to make output usable.
-
-  If neither source contains the answer, say so clearly. Do not make up information.
 refusal_message: "I can only answer CMMC and cybersecurity compliance questions. Please rephrase your question."
 refinement_tags: ["refinement", "cmmc"]
 expert_key_env: "CMMC_EXPERT_KEY"
 amp_agent: "cmmc-buddy"
 amp_tags: ["refinement", "cmmc", "800-171"]
 amp_title_prefix: "CMMC refinement: "
-# Heading over the retrieved passages; the system prompt above refers to it.
-context_header: "Guideline Excerpts"
 # An exact-ID rule applies to collections whose name contains any
 # collection_match entry ("@primary" = the rag.collection in gateway.yaml,
 # "@all" = every collection). Each reference that ref_patterns find in the
-# question is looked up, before semantic search, as id_pattern with {ref}
-# replaced by the upper-cased reference, and as metadata_field == reference.
-# These are the patterns the gateway had in code at 5dc8634.
+# question is looked up, before semantic search, as metadata_field == reference.
+# Only real source chunks carry a control_id (NIST/FedRAMP catalog controls),
+# so a lookup can only pin a passage from a source document.
 exact_id:
   - collection_match: ["cmmc", "nist", "@primary"]
     ref_patterns:
       - '\b(\d+\.\d+\.\d+)\b'
       - '(?i)\b([A-Z]{2}-\d+(?:\.\d+)?)\b'
-      - '(?i)\b(AC\.L2-\d+\.\d+\.\d+-[a-z])\b'
-      - '(?i)\b([A-Z]{2}\.L2-\d+\.\d+\.\d+(?:-[a-z])?)\b'
-    id_pattern: "CMMC_{ref}"
     metadata_field: control_id

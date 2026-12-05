@@ -2,7 +2,7 @@
 
 **A system for creating expert systems.**
 
-Praxis turns dense documentation into actionable expertise — not a chatbot that quotes manuals, but an expert that knows what actually works and learns from every refinement.
+Praxis turns dense documentation into answers that cite it: every answer comes from passages quoted from your source documents, each with the URL or file it came from.
 
 ## The Pattern
 
@@ -28,27 +28,35 @@ flowchart TB
 Structured ingestion of official documentation. Use OSCAL JSON, not PDFs. One concept per chunk. Proper metadata.
 
 ### Layer 2: Institutional Knowledge *(optional)*
-Your org's expertise on top of the docs — API mappings, practical shortcuts, what actually works. Not required; you can start with Foundation + Refinements and learn from use.
+Your org's own documents (policies, runbooks, procedures), ingested like any other source: each chunk records the file or URL it came from. Not required.
 
 ### Layer 3: Refinements
-AMP (Agent Memory Protocol) integration via [Nellie](https://github.com/mmorris35/nellie). Experts refine responses, and those refinements persist for every future query. Nellie is optional — Praxis operates fully on Layers 1 and 2 without it. Nellie enables the Layer 3 refinement flywheel for continuous learning.
+AMP (Agent Memory Protocol) integration via [Nellie](https://github.com/mmorris35/nellie). When an answer is wrong, an expert submits a refinement; it is recorded for a person to review. A refinement never reaches a prompt or the index: a reviewed fix goes into the source documents, which are re-ingested. Nellie is optional.
 
-The more the system is used, the smarter it gets.
+### What reaches the model
+
+The prompt is exactly three things: one fixed instruction (`core/config/instruction.txt`, the same for every domain), the retrieved passages, each headed by its recorded source and URL, and the user's question, verbatim. Text that reaches a prompt, the index or an agent-facing description is either quoted verbatim from a source document whose URL or file is recorded on the chunk, or that neutral instruction. Nothing hand-written, synthetic or model-generated is indexed as if it were a source. Tests hold this:
+
+| Guard | Test |
+|-------|------|
+| G1: the index refuses a chunk without `source_url` (every write goes through `core/ingest/guard.py`) | `tests/gateway_domain/test_g1_source_url.py` |
+| G2: no placeholder or credential literals in anything under `ingest/` or `data/` | `tests/gateway_domain/test_g2_no_placeholders.py` |
+| G3: no lesson, refinement or wiki text in any prompt (core and the jmo example) | `tests/gateway_domain/test_g3_no_lessons_in_prompt.py` |
+| G4: the full prompt for every domain profile matches a snapshot | `tests/gateway_domain/test_g4_prompt_snapshot.py` |
+
+`python tests/mutants.py` breaks each guard on purpose and checks that its test fails.
 
 ## How It Works
 
 ```mermaid
 flowchart LR
-    Q["🔍 Query"] --> R{"Recall"}
-    R -->|Check refinements| N[("Nellie")]
-    R --> S["Search"]
+    Q["🔍 Query"] --> S["Search"]
     S -->|Hybrid search| V[("ChromaDB")]
-    V --> C["Context Assembly"]
-    N --> C
+    V --> C["Passages + sources"]
     C --> L["LLM"]
     L --> A["💬 Answer"]
     A --> U{"User"}
-    U -.->|Refine| N
+    U -.->|Refinement, for review| N[("Nellie")]
 ```
 
 ## Wiki Mode
@@ -63,8 +71,8 @@ Wiki Mode transforms your expert system's ChromaDB into a structured, discoverab
 - **Three-layer visibility annotations** — Foundation, Institutional, Refinement layers marked on every page
 - **Automatic interlinking** with [[wikilinks]] across related concepts
 - **Knowledge graph metadata** (graph.json, link-map.json) for visualization
-- **Bidirectional RAG** — generated wiki pages feed back into ChromaDB for retrieval
-- **Incremental updates** — only regenerate pages affected by new refinements
+- **Read-only over the index** — wiki pages are written to disk only; they never enter ChromaDB, and the generator never reads wiki pages back
+- **Incremental updates** — only regenerate pages affected by new or removed source chunks
 - **Multiple export formats** — serve locally, export for distribution, or browse with included HTTP server
 
 ### Quick Start
@@ -76,7 +84,7 @@ praxis wiki generate --output wiki/
 # Serve locally at http://localhost:8080
 praxis wiki serve --wiki-dir wiki/
 
-# Update wiki when refinements arrive
+# Update wiki when source chunks change
 praxis wiki update --output wiki/
 
 # Export for distribution
@@ -99,7 +107,6 @@ praxis wiki generate \
 - `--output, -o` — Output directory (default: `wiki/`)
 - `--collection, -c` — ChromaDB collection name (default: `praxis`)
 - `--chroma-path` — Path to ChromaDB storage (default: `data/chroma`)
-- `--no-feedback` — Skip re-ingesting wiki pages into ChromaDB
 - `--verbose, -v` — Enable verbose logging
 
 **Pipeline:**
@@ -110,10 +117,9 @@ praxis wiki generate \
    `openai_compat` model keeps the wiki offline too)
 4. Inject wikilinks across related concepts
 5. Build knowledge graph (graph.json, link-map.json)
-6. Upsert wiki pages back into ChromaDB for retrieval
 
 #### `praxis wiki update`
-Incrementally updates only pages affected by new refinements.
+Incrementally updates only pages affected by new or removed source chunks.
 
 ```bash
 praxis wiki update --output wiki/ --collection praxis
@@ -187,33 +193,17 @@ wiki/
 
 ### Incremental Updates
 
-After generation, new refinements automatically flow into the wiki:
+`praxis wiki update` compares the collection with the last generation log and
+regenerates only the pages whose source chunks were added or removed. Wiki
+pages are model output: they stay on disk and never enter the retrieval index.
 
-```
-Nellie (refinement) → ChromaDB (chunk added) → wiki update → affected pages regenerated → wiki pages re-ingested
-```
+## Refinements
 
-The `--no-feedback` flag on generate skips the final re-ingest step if you want to manually validate before updating RAG retrieval.
-
-## The Flywheel
-
-Refinements compound over time. Each one makes the system smarter.
-
-```mermaid
-flowchart LR
-    USE["Use system"] --> GAP["Spot gap"]
-    GAP --> REFINE["Submit refinement"]
-    REFINE --> STORE["Store in Nellie"]
-    STORE --> RECALL["Recall next time"]
-    RECALL --> BETTER["Better answer"]
-    BETTER --> USE
-```
-
-| Timeline | Refinements | Result |
-|----------|-------------|--------|
-| Week 1 | ~50 | ~85% accuracy |
-| Month 1 | 200+ | Handles edge cases |
-| Month 6 | 500+ | Institutional knowledge that can't be replicated |
+A refinement sent to `/api/correct` is recorded on the AMP server for a person
+to review, with the question and the expert's text (never the model's answer).
+It is never recalled into a prompt and never indexed. A reviewed fix belongs in
+the source documents; re-ingest them and the passage, with its source, is what
+the model sees.
 
 ## MCP Server
 
@@ -223,18 +213,24 @@ The MCP server wraps the RAG retrieval pipeline as standard MCP tools — any ag
 
 ### Tools
 
-| Tool | Description |
-|------|-------------|
-| `knowledge_search` | Semantic search across your knowledge base. Returns ranked passages with source attribution. |
-| `list_domains` | List available ChromaDB collections so agents know what's queryable. |
+| Tool | Transport | Description |
+|------|-----------|-------------|
+| `knowledge_search` | stdio, HTTP | Search the indexed documents. Returns passages with their recorded source and URL; check the source. |
+| `list_domains` | stdio | List the configured ChromaDB collections. |
+| `ingest_documents` | stdio | Index local files; every chunk records the file's repository URL at the current commit, or its `file://` URL. |
+| `delete_collection` | stdio | Delete a collection and unregister it. |
+
+Index writes are stdio-only: the person running the editor is the one changing
+the index. The HTTP transport exposes `knowledge_search` only and binds
+`127.0.0.1` unless `--host` says otherwise.
 
 ### Usage
 
 ```bash
-# stdio transport (Claude Code, local editors)
+# stdio transport (Claude Code, local editors): all tools
 praxis mcp stdio
 
-# streamable-HTTP transport (shared instances, remote agents)
+# streamable-HTTP transport: knowledge_search only, loopback by default
 praxis mcp http --port 8790
 ```
 
@@ -254,7 +250,7 @@ Add to your `.claude/settings.json` or project `.mcp.json`:
 }
 ```
 
-Agents get `knowledge_search` as a tool — they call it instead of guessing at API syntax, compliance requirements, or domain-specific patterns. Results include source attribution so the agent can cite its answers.
+Agents get `knowledge_search` as a tool. Each passage carries its recorded source and URL; check the source.
 
 ## Domains
 
@@ -263,16 +259,21 @@ changes lives in a profile, `core/config/domains/<id>.yaml`, selected with
 `domain: <id>` in `core/config/gateway.yaml`. `domain:` is required, like
 `llm.provider`: the gateway and the MCP server refuse to start without it.
 
+A profile is data and carries no prompt text. Every domain sends the same
+instruction, `core/config/instruction.txt`:
+
+> Answer only from the passages given. Cite each claim with its source number. If the passages don't contain the answer, say so.
+
+A profile that sets `system_prompt` or `context_header` is refused at startup.
+
 | Field | Used for |
 |-------|----------|
 | `name` | name returned by `/api/health` |
-| `system_prompt` | LLM system prompt |
 | `refusal_message` | error text for blocked input; empty means no topic gate |
 | `refinement_tags` | default tags on `/api/correct` |
 | `expert_key_env` | env var holding the refinement key |
 | `amp_agent`, `amp_tags`, `amp_title_prefix` | AMP agent name, lesson tags and lesson title prefix |
 | `exact_id` | list of exact-ID rules (below); `[]` means semantic search only |
-| `context_header` | optional heading over the retrieved passages in the user message (default `Sources`) |
 
 An `exact_id` rule finds references in the question and fetches those chunks
 before semantic search:
@@ -291,12 +292,11 @@ reranker orders them but cannot push them out of the top k. A bad rule (no
 
 Two profiles ship:
 
-- `default` answers only from the retrieved passages, cites source numbers, and
-  says so when the passages don't hold the answer. No topic gate. Its exact-ID
-  rule looks up dotted control numbers (`3.13.11`) and family-number ids (`AU-6`)
-  by `control_id` metadata in every collection.
-- `cmmc` is CMMC-Buddy's persona, refusal text, tags, key env and exact-ID rule,
-  carried over unchanged.
+- `default`: no topic gate. Its exact-ID rule looks up dotted control numbers
+  (`3.13.11`) and family-number ids (`AU-6`) by `control_id` metadata in every
+  collection.
+- `cmmc`: CMMC-Buddy's refusal text, tags, key env and exact-ID rule (control
+  numbers by `control_id` metadata, so a lookup only pins a catalog control).
 
 Retrieval has a regression set, `tests/retrieval/cases.yaml`. To measure hit@k
 against an index (point it at a copy; Chroma can write on open):
@@ -333,9 +333,8 @@ llm:
 ```
 
 `max_context_tokens` (optional) is the model's total window. When set, the
-system prompt, context and question are fitted into `max_context_tokens -
-max_tokens`: lessons first, then chunks best first (exact-ID hits, then by
-score). A chunk that doesn't fit is skipped and filling continues with the next,
+instruction, passages and question are fitted into `max_context_tokens -
+max_tokens`: chunks best first (exact-ID hits, then by score). A chunk that doesn't fit is skipped and filling continues with the next,
 so smaller chunks still get in. If no chunk fits at all, the top chunk is
 truncated to fit and marked ` [...]`; the context is never empty when retrieval
 returned something. Without `max_context_tokens` the context is unchanged.
@@ -370,9 +369,8 @@ All three POCs are deployed on Tailscale Funnel:
 
 ### CMMC-Buddy
 Complete CMMC Level 2 compliance assistant with:
-- 1,955 framework controls (800-53, 800-171, CSF, FedRAMP)
-- 320 CMMC objectives mapped to Microsoft Graph API calls
-- PowerShell and curl commands for evidence collection
+- 1,955 framework controls (800-53, 800-171, CSF, FedRAMP) from their OSCAL catalogs
+- Microsoft Graph, Azure, Exchange and SharePoint docs fetched from their public repositories
 
 See [examples/cmmc-buddy](./examples/cmmc-buddy/)
 

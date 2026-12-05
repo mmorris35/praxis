@@ -1,6 +1,6 @@
-# Domain profile: core/config/domains/<domain>.yaml (persona, refusal text,
-# tags, exact-ID rules). Required: the gateway and MCP server refuse to start
-# without it. See README "Domains" for the shipped profiles.
+# Domain profile: core/config/domains/<domain>.yaml (refusal text, tags,
+# exact-ID rules; no prompt text). Required: the gateway and MCP server refuse
+# to start without it. See README "Domains" for the shipped profiles.
 domain: default
 
 rag:
@@ -22,7 +22,7 @@ llm:
   # api_key_env: LOCAL_LLM_API_KEY
   # Optional total context window of the model. When set, the system prompt,
   # context and question are fitted into max_context_tokens - max_tokens:
-  # lessons first, then chunks best first; a chunk that doesn't fit is skipped,
+  # chunks best first; a chunk that doesn't fit is skipped,
   # and if none fits the top chunk is truncated (marked " [...]").
   # max_context_tokens: 2048
   # How the budget counts tokens. Without a tokenizer it estimates

@@ -26,7 +26,10 @@ The "what underwriters actually check" mappings:
 - Income calculation methods by employment type
 
 ### Layer 3 (Refinement) — Ready
-AMP/Nellie integration enabled. Refinements compound with real underwriting Q&A.
+AMP/Nellie integration enabled. Refinements are recorded for review; they never
+reach a prompt or the index. The prompt is the shared Praxis instruction
+(`core/config/instruction.txt`), the passages (each with its PDF URL and page)
+and the question.
 
 ## Quick Start
 

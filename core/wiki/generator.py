@@ -8,7 +8,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from slugify import slugify
 from core.gateway import llm
-from core.gateway.rag import LocalEmbeddingFunction
+from core.gateway.rag import LocalEmbeddingFunction, is_wiki_chunk
 from core.wiki.models import WikiConfig, WikiPage, ConceptCluster
 
 logger = logging.getLogger("praxis.wiki")
@@ -34,7 +34,7 @@ class WikiGenerator:
         return self._collection
 
     def extract_chunks(self) -> list[dict]:
-        """Pull all chunks from the ChromaDB collection with metadata."""
+        """Pull all source chunks (never wiki pages) from the ChromaDB collection."""
         col = self._get_collection()
         count = col.count()
         if count == 0:
@@ -50,6 +50,8 @@ class WikiGenerator:
             )
             for i, doc_id in enumerate(results["ids"]):
                 meta = (results["metadatas"][i] or {}) if results["metadatas"] else {}
+                if is_wiki_chunk(doc_id, meta):  # never distill model output again
+                    continue
                 all_chunks.append({
                     "id": doc_id,
                     "text": results["documents"][i],
@@ -107,7 +109,7 @@ class WikiGenerator:
 
 Requirements:
 - Use markdown with a # heading matching the concept name
-- Write clear, authoritative prose (not a list of bullet points)
+- Write clear prose (not a list of bullet points)
 - Include relevant details, requirements, and examples from the source material
 - Add a "## Sources" section at the end listing the source documents
 - Add a "## Layer Origins" section noting which knowledge layers contributed:

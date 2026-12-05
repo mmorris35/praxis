@@ -15,23 +15,26 @@ A Praxis implementation for CMMC Level 2 compliance assessment.
 
 All data sourced from official NIST OSCAL repositories.
 
-### Expert Translation (Layer 2)
-| Source | Items | File |
-|--------|-------|------|
-| CMMC L2 Objectives | 320 | `cmmc-objectives-graph.json` |
-| Graph API Endpoints | 55 | `graph-endpoints.json` |
-| API References | 826 | (embedded in objectives) |
-| 800-171→800-53 Mapping | 97 | `800-171-to-800-53-mapping.json` |
+### Vendor documentation
+Fetched from public repositories by the scripts in `ingest/` (Microsoft Graph
+API and PowerShell SDK, Azure Monitor/Sentinel/KQL, Azure CLI, Azure Policy,
+Exchange PowerShell, SharePoint PnP, Microsoft365DSC, CISA ScubaGear). Every
+chunk records `source_url`: the file in its repository at the commit that was
+ingested.
 
-Each CMMC objective includes:
-- What the assessor actually wants
-- Microsoft Graph API calls with purpose
-- Required manual documentation
-- Common gaps organizations miss
-- Assessor tips from real assessments
+The synthetic CMMC objective "assessor guidance", the hand-extracted Graph
+endpoint list, the hand-built CMMC catalog and the 800-171-to-800-53 mapping
+(no recorded origin) were removed. To remove their chunks from an index built
+before then:
+
+```bash
+python ingest/scrub_index.py --chroma data/chroma --dry-run   # counts only
+python ingest/scrub_index.py --chroma data/chroma
+```
 
 ### Refinements (Layer 3)
-Enabled via AMP/Nellie integration. Refinements accumulate with use.
+Enabled via AMP/Nellie integration. Refinements are recorded for review; they
+never reach a prompt or the index.
 
 ## Quick Start
 

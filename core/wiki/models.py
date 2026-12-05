@@ -10,8 +10,8 @@ class WikiConfig(BaseModel):
     output_dir: Path = Field(default=Path("wiki"))
     collection_name: str = Field(default="praxis")
     chroma_path: str = Field(default="data/chroma")
-    # Same embedding model as the gateway (core/gateway/rag.py), so pages fed
-    # back into a collection match the vectors already in it.
+    # Same embedding model as the gateway (core/gateway/rag.py), the one the
+    # collections are built with.
     embedding_model: str = Field(default="all-MiniLM-L6-v2")
     # The model and provider are the gateway's llm section; this is the reply cap.
     max_tokens: int = Field(default=2000)

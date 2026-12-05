@@ -1,4 +1,7 @@
-"""AMP (Agent Memory Protocol) integration — pre-inference recall + post-inference learning."""
+"""AMP (Agent Memory Protocol) integration: record refinements for a person to review.
+
+A refinement never reaches a prompt or the retrieval index: there is no recall
+here, and nothing in the gateway reads lessons back."""
 
 import os
 import json
@@ -26,30 +29,10 @@ def _invoke(tool: str, arguments: dict) -> Optional[dict]:
         return None
 
 
-def recall(question: str, top_k: int = 5) -> list[dict]:
-    """Pre-inference: search AMP for lessons relevant to this question.
-    Returns list of {id, content, tags, created_at} dicts."""
-    result = _invoke("search_lessons", {
-        "agent": AGENT_NAME,
-        "query": question,
-        "limit": top_k,
-    })
-    if not result:
-        return []
-    # Nellie returns lessons as a list
-    if isinstance(result, list):
-        return result
-    if isinstance(result, dict) and "lessons" in result:
-        return result["lessons"]
-    return []
-
-
-def learn(question: str, refinement: str, original_answer: str = "", tags: list[str] = None) -> Optional[str]:
-    """Post-inference: store a refinement as an AMP lesson.
+def learn(question: str, refinement: str, tags: list[str] = None) -> Optional[str]:
+    """Store a user-submitted refinement for review. The model's answer is never stored.
     Returns the lesson ID if successful."""
-    content = f"Q: {question}\n\nRefinement: {refinement}"
-    if original_answer:
-        content += f"\n\nOriginal (wrong) answer: {original_answer}"
+    content = f"Q: {question}\n\nRefinement (user-submitted, for review): {refinement}"
 
     if tags is None:
         tags = ["refinement", "underwriting"]
@@ -63,23 +46,3 @@ def learn(question: str, refinement: str, original_answer: str = "", tags: list[
         return result.get("id")
     return None
 
-
-def format_lessons_for_prompt(lessons: list[dict]) -> str:
-    """Format AMP lessons into context for the LLM prompt."""
-    if not lessons:
-        return ""
-    parts = ["## Institutional Knowledge (from prior refinements)\n"
-             "IMPORTANT: If a lesson below directly answers the question, USE IT. "
-             "These are verified refinements from senior underwriters.\n"]
-    for i, lesson in enumerate(lessons, 1):
-        # Handle Nellie's {distance, record: {content, ...}} format
-        if "record" in lesson:
-            record = lesson["record"]
-            content = record.get("content", "")
-            tags = record.get("tags", [])
-        else:
-            content = lesson.get("content", "")
-            tags = lesson.get("tags", [])
-        if content:
-            parts.append(f"[Lesson {i}] {content}")
-    return "\n\n".join(parts)

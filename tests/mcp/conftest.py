@@ -4,13 +4,24 @@ import sys
 from unittest.mock import MagicMock
 
 
-def pytest_configure(config):
-    """Configure pytest and set up mocks before any imports."""
-    # Mock FastMCP before any modules try to import it
-    mock_fastmcp_class = MagicMock()
-    mock_instance = MagicMock()
-    mock_instance.name = "Praxis"
-    mock_instance.tool = lambda f: f  # Decorator passthrough
-    mock_fastmcp_class.return_value = mock_instance
+class FakeFastMCP:
+    """Stands in for fastmcp.FastMCP: records the tools registered on each
+    server instance and the arguments run() was called with."""
 
-    sys.modules["fastmcp"] = MagicMock(FastMCP=mock_fastmcp_class)
+    def __init__(self, name, instructions=""):
+        self.name = name
+        self.instructions = instructions
+        self.tools = {}
+        self.runs = []
+
+    def tool(self, fn):
+        self.tools[fn.__name__] = fn
+        return fn
+
+    def run(self, **kwargs):
+        self.runs.append(kwargs)
+
+
+def pytest_configure(config):
+    """Mock FastMCP before any modules try to import it."""
+    sys.modules["fastmcp"] = MagicMock(FastMCP=FakeFastMCP)

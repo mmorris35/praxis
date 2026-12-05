@@ -1,0 +1,17 @@
+[system]
+Answer only from the passages given. Cite each claim with its source number. If the passages don't contain the answer, say so.
+[user]
+## Sources
+
+[Source 1] 800-171 — 3.1.1 — https://github.com/example/praxis/blob/0123abc/examples/cmmc-buddy/data/structured/800-171-rev3.json
+Control 3.1.1: Account Management
+Limit system access to authorized users, processes acting on behalf of authorized users, and devices (including other systems).
+
+---
+
+[Source 2] azure-cli — https://github.com/MicrosoftDocs/azure-docs-cli/blob/4567def/docs-ref-conceptual/list-users.md
+az ad user list --query "[].userPrincipalName"
+
+## Question
+
+Which accounts must be limited, and how do I list them?
