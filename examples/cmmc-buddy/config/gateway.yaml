@@ -1,9 +1,12 @@
+domain: cmmc
+
 rag:
   collection: cmmc-guidelines
   top_k: 12
   chroma_path: ./data/chroma
 
 llm:
+  provider: anthropic
   model: claude-sonnet-4-20250514
   temperature: 0.1
   max_tokens: 2000

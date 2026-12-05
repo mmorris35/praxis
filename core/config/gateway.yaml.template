@@ -1,12 +1,28 @@
+# Domain profile: core/config/domains/<domain>.yaml (persona, refusal text,
+# tags, exact-ID rules). See README "Domains" for the shipped profiles.
+domain: default
+
 rag:
   collection: praxis-default
   top_k: 12
   chroma_path: ./data/chroma
 
 llm:
+  # anthropic | openai | openai_compat (any OpenAI-compatible server,
+  # e.g. llama.cpp's llama-server). No default: the gateway refuses to start
+  # without a supported provider.
+  provider: anthropic
   model: claude-sonnet-4-20250514
   temperature: 0.1
   max_tokens: 2000
+  # openai_compat only: server URL (required) and the env var holding its key
+  # (optional; omit for a key-less local server).
+  # base_url: http://127.0.0.1:8080/v1
+  # api_key_env: LOCAL_LLM_API_KEY
+  # Optional total context window of the model. When set, the lowest-scored
+  # retrieved chunks are dropped (lessons are kept first) so the system prompt,
+  # context and question fit in max_context_tokens - max_tokens.
+  # max_context_tokens: 2048
 
 server:
   host: 0.0.0.0

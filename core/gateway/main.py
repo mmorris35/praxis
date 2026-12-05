@@ -16,9 +16,15 @@ if env_file.exists():
             k, v = line.split("=", 1)
             os.environ.setdefault(k.strip(), v.strip())
 
-from gateway.rag import retrieve, format_context, extract_sources
-from gateway.llm import chat
-from gateway.amp import recall, learn, format_lessons_for_prompt
+from gateway.rag import retrieve, extract_sources
+from gateway.llm import chat, check_config
+from gateway.amp import recall, learn
+from gateway.domain import get_domain
+from gateway.context import build_context
+
+# Refuse to start on a bad llm config or domain profile, naming the problem.
+check_config()
+get_domain()
 
 # --- Logging ---
 LOG_DIR = Path(__file__).parent.parent / "logs"
@@ -103,8 +109,8 @@ HONEYPOT_PATHS = {
     '/etc/passwd', '/proc/self', '/.well-known/openid',
 }
 
-# 4. Refinement auth
-EXPERT_KEY = os.environ.get("CMMC_EXPERT_KEY", "")
+# 4. Refinement auth (env var named by the domain profile)
+EXPERT_KEY = os.environ.get(get_domain()["expert_key_env"], "")
 
 # 5. Allowed paths (whitelist)
 ALLOWED_PATHS = {'/', '/about', '/robots.txt', '/api/health', '/api/chat', '/api/correct', '/v1/chat/completions', '/favicon.ico'}
@@ -192,7 +198,7 @@ class CompletionRequest(BaseModel):
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "name": "CMMC-Buddy", "version": "0.2.0"}
+    return {"status": "ok", "name": get_domain()["name"], "version": "0.2.0"}
 
 
 @app.post("/api/chat")
@@ -208,7 +214,7 @@ async def api_chat(req: ChatRequest, request: Request):
     if _check_injection(req.message):
         security_log.warning(f"INJECTION_BLOCKED ip={client_ip} input={req.message[:100]}")
         return JSONResponse(status_code=400, content={
-            "error": "I can only answer CMMC and cybersecurity compliance questions. Please rephrase your question."
+            "error": get_domain()["refusal_message"] or "Please rephrase your question."
         })
 
     # Length check
@@ -222,17 +228,13 @@ async def api_chat(req: ChatRequest, request: Request):
     try:
         # Layer 5 (AMP) — Pre-inference recall
         lessons = recall(req.message)
-        amp_context = format_lessons_for_prompt(lessons)
 
         # Layer 1 (RAG) — Retrieve guideline chunks
         chunks = retrieve(req.message)
-        rag_context = format_context(chunks)
-        sources = extract_sources(chunks)
 
-        # Combine contexts
-        full_context = rag_context
-        if amp_context:
-            full_context = amp_context + "\n\n---\n\n" + rag_context
+        # Combine contexts (trimmed to llm.max_context_tokens if set)
+        full_context, lessons, chunks = build_context(req.message, lessons, chunks)
+        sources = extract_sources(chunks)
 
         # Inference
         response = await chat(req.message, full_context)
@@ -273,7 +275,7 @@ async def api_refine(req: RefinementRequest, request: Request):
         return JSONResponse(status_code=400, content={"error": "Content too long."})
 
     try:
-        tags = req.tags if req.tags else ["refinement", "cmmc"]
+        tags = req.tags if req.tags else list(get_domain()["refinement_tags"])
         lesson_id = learn(
             question=req.question,
             refinement=req.refinement,
@@ -308,12 +310,8 @@ async def openai_compat(req: CompletionRequest, request: Request):
         return JSONResponse(status_code=400, content={"error": "invalid_request"})
 
     lessons = recall(user_msg)
-    amp_context = format_lessons_for_prompt(lessons)
     chunks = retrieve(user_msg)
-    rag_context = format_context(chunks)
-    full_context = rag_context
-    if amp_context:
-        full_context = amp_context + "\n\n---\n\n" + rag_context
+    full_context, _, _ = build_context(user_msg, lessons, chunks)
 
     response = await chat(user_msg, full_context)
 

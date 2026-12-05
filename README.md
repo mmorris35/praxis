@@ -254,6 +254,65 @@ Add to your `.claude/settings.json` or project `.mcp.json`:
 
 Agents get `knowledge_search` as a tool — they call it instead of guessing at API syntax, compliance requirements, or domain-specific patterns. Results include source attribution so the agent can cite its answers.
 
+## Domains
+
+The gateway (`core/gateway`) holds no domain knowledge. Everything a domain
+changes lives in a profile, `core/config/domains/<id>.yaml`, selected with
+`domain: <id>` in `core/config/gateway.yaml` (absent means `default`):
+
+| Field | Used for |
+|-------|----------|
+| `name` | name returned by `/api/health` |
+| `system_prompt` | LLM system prompt |
+| `refusal_message` | error text for blocked input; empty means no topic gate |
+| `refinement_tags` | default tags on `/api/correct` |
+| `expert_key_env` | env var holding the refinement key |
+| `amp_agent`, `amp_tags`, `amp_title_prefix` | AMP agent name, lesson tags and lesson title prefix |
+| `exact_id` | list of `{collection_match, id_pattern}` rules for exact-ID lookups |
+
+An `exact_id` rule applies to collections whose name contains any
+`collection_match` entry (`"@primary"` means the `rag.collection` itself). Each
+control reference found in the question is looked up as `id_pattern` with
+`{ref}` replaced by the upper-cased reference. No rules means semantic search only.
+
+Two profiles ship:
+
+- `default` answers only from the retrieved passages, cites source numbers, and
+  says so when the passages don't hold the answer. No topic gate, no exact-ID rules.
+- `cmmc` is CMMC-Buddy's persona, refusal text, tags, key env and exact-ID rule,
+  carried over unchanged.
+
+To add a domain, copy `default.yaml` to `core/config/domains/<id>.yaml`, edit it,
+and set `domain: <id>`.
+
+### LLM provider
+
+`llm.provider` is required and explicit; the gateway refuses to start on an
+unknown provider, or on `openai_compat` without `base_url`, and names the problem.
+
+| `provider` | Key | Notes |
+|------------|-----|-------|
+| `anthropic` | `$ANTHROPIC_API_KEY` (or `api_key_env`) | |
+| `openai` | `$OPENAI_API_KEY` (or `api_key_env`) | |
+| `openai_compat` | `api_key_env`, optional | any OpenAI-compatible server; `base_url` required |
+
+A local model behind llama.cpp's `llama-server`:
+
+```yaml
+llm:
+  provider: openai_compat
+  base_url: http://127.0.0.1:8080/v1
+  model: local
+  temperature: 0.1
+  max_tokens: 512
+  max_context_tokens: 2048
+```
+
+`max_context_tokens` (optional) is the model's total window. When set, retrieved
+chunks are dropped lowest score first, keeping lessons before chunks, until the
+system prompt, context and question fit in `max_context_tokens - max_tokens`
+(estimated at 3 characters per token). Without it the context is unchanged.
+
 ## Technical Stack
 
 | Component | Technology |
