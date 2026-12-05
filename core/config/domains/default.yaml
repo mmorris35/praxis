@@ -10,5 +10,13 @@ expert_key_env: "PRAXIS_EXPERT_KEY"
 amp_agent: "praxis"
 amp_tags: ["refinement"]
 amp_title_prefix: "Refinement: "
-# No exact-ID rules: retrieval is semantic only.
-exact_id: []
+# Control-number lookup, before semantic search, in every collection: a dotted
+# number (3.13.11) or a family-number id (AU-6, AC-2.1) in the question fetches
+# the chunks whose control_id metadata equals it. Those chunks lead the results.
+# Rule fields: see core/gateway/domain.py (_check_exact_id).
+exact_id:
+  - collection_match: ["@all"]
+    ref_patterns:
+      - '\b\d+\.\d+\.\d+\b'
+      - '\b[A-Z]{2}-\d+(?:\.\d+)?\b'
+    metadata_field: control_id

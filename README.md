@@ -268,19 +268,38 @@ changes lives in a profile, `core/config/domains/<id>.yaml`, selected with
 | `refinement_tags` | default tags on `/api/correct` |
 | `expert_key_env` | env var holding the refinement key |
 | `amp_agent`, `amp_tags`, `amp_title_prefix` | AMP agent name, lesson tags and lesson title prefix |
-| `exact_id` | list of `{collection_match, id_pattern}` rules for exact-ID lookups |
+| `exact_id` | list of exact-ID rules (below); `[]` means semantic search only |
 
-An `exact_id` rule applies to collections whose name contains any
-`collection_match` entry (`"@primary"` means the `rag.collection` itself). Each
-control reference found in the question is looked up as `id_pattern` with
-`{ref}` replaced by the upper-cased reference. No rules means semantic search only.
+An `exact_id` rule finds references in the question and fetches those chunks
+before semantic search:
+
+| Rule field | Meaning |
+|------------|---------|
+| `collection_match` | collections it applies to: any whose name contains an entry; `"@primary"` is `rag.collection`, `"@all"` is every collection |
+| `ref_patterns` | regexes that find references (e.g. `3.13.11`, `AU-6`) in the question |
+| `id_pattern` | optional: chunk id to fetch, `{ref}` replaced by the upper-cased reference |
+| `metadata_field` | optional: fetch chunks whose metadata field equals the reference |
+
+A rule needs `id_pattern` or `metadata_field`. The lookup runs in every
+collection a rule applies to, and the chunks it finds lead the results: the
+reranker orders them but cannot push them out of the top k. A bad rule (no
+`ref_patterns`, a regex that doesn't compile) refuses at startup, naming the rule.
 
 Two profiles ship:
 
 - `default` answers only from the retrieved passages, cites source numbers, and
-  says so when the passages don't hold the answer. No topic gate, no exact-ID rules.
+  says so when the passages don't hold the answer. No topic gate. Its exact-ID
+  rule looks up dotted control numbers (`3.13.11`) and family-number ids (`AU-6`)
+  by `control_id` metadata in every collection.
 - `cmmc` is CMMC-Buddy's persona, refusal text, tags, key env and exact-ID rule,
   carried over unchanged.
+
+Retrieval has a regression set, `tests/retrieval/cases.yaml`. To measure hit@k
+against an index (point it at a copy; Chroma can write on open):
+
+```bash
+python tests/retrieval/hit_at_k.py --chroma /path/to/chroma-copy --primary <collection>
+```
 
 To add a domain, copy `default.yaml` to `core/config/domains/<id>.yaml`, edit it,
 and set `domain: <id>`.
