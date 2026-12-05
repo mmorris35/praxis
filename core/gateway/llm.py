@@ -1,4 +1,7 @@
+import math
 import os
+
+import requests
 import yaml
 from pathlib import Path
 
@@ -9,8 +12,9 @@ _config = None
 PROVIDERS = ("anthropic", "openai", "openai_compat")
 _DEFAULT_KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 
-# Rough, conservative token estimate for the context budget (no tokenizer needed).
-CHARS_PER_TOKEN = 3
+# Token estimate for the context budget when the model's tokenizer isn't
+# available: llm.chars_per_token, else this.
+DEFAULT_CHARS_PER_TOKEN = 3
 
 
 def _load_config():
@@ -31,11 +35,36 @@ def check_config(cfg: dict = None) -> str:
         raise ValueError(f"llm.provider {provider!r} is not supported; use one of: {', '.join(PROVIDERS)}")
     if provider == "openai_compat" and not cfg.get("base_url"):
         raise ValueError("llm.provider 'openai_compat' needs llm.base_url (e.g. http://127.0.0.1:8080/v1)")
+    if cfg.get("tokenize_url") and provider != "openai_compat":
+        raise ValueError(f"llm.tokenize_url is for provider 'openai_compat' only, not {provider!r}")
+    cpt = cfg.get("chars_per_token", DEFAULT_CHARS_PER_TOKEN)
+    if isinstance(cpt, bool) or not isinstance(cpt, (int, float)) or cpt <= 0:
+        raise ValueError(f"llm.chars_per_token must be a positive number, not {cpt!r}")
     return provider
 
 
-def estimate_tokens(text: str) -> int:
-    return -(-len(text) // CHARS_PER_TOKEN)
+def count_tokens(text: str, cfg: dict = None) -> int:
+    """Tokens in text, for the context budget.
+
+    With provider openai_compat and llm.tokenize_url set (llama-server's
+    /tokenize), the model's own tokenizer counts. Otherwise it is an estimate:
+    len(text) / llm.chars_per_token (default 3), rounded up.
+    """
+    if cfg is None:
+        cfg = _load_config()["llm"]
+    url = cfg.get("tokenize_url")
+    if url and cfg.get("provider") == "openai_compat":
+        return _tokenizer_count(url, text)
+    return math.ceil(len(text) / (cfg.get("chars_per_token") or DEFAULT_CHARS_PER_TOKEN))
+
+
+def _tokenizer_count(url: str, text: str) -> int:
+    try:
+        resp = requests.post(url, json={"content": text}, timeout=10)
+        resp.raise_for_status()
+        return len(resp.json()["tokens"])
+    except Exception as e:
+        raise RuntimeError(f"llm.tokenize_url {url} failed: {type(e).__name__}: {e}") from None
 
 
 def user_message(question: str, context: str) -> str:

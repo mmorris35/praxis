@@ -41,8 +41,8 @@ def test_t6_budget_drops_lowest_score_keeps_lessons(configure):
     system = domain.get_domain()["system_prompt"]
     # Budget sized to hold exactly: the lesson + the two best chunks.
     target = _combine(LESSONS, [chunks[0], chunks[2]])
-    budget = (BASE_LLM["max_tokens"] + llm.estimate_tokens(system)
-              + llm.estimate_tokens(llm.user_message(QUESTION, target)))
+    budget = (BASE_LLM["max_tokens"] + llm.count_tokens(system)
+              + llm.count_tokens(llm.user_message(QUESTION, target)))
     configure("default", provider="anthropic", max_context_tokens=budget)
 
     ctx, lessons, kept = build_context(QUESTION, LESSONS, chunks)
@@ -51,7 +51,7 @@ def test_t6_budget_drops_lowest_score_keeps_lessons(configure):
     assert LESSONS[0]["content"] in ctx
     assert [c["id"] for c in kept] == ["c0", "c2"]
     assert "chunk-1 " not in ctx
-    total = (llm.estimate_tokens(system) + llm.estimate_tokens(llm.user_message(QUESTION, ctx))
+    total = (llm.count_tokens(system) + llm.count_tokens(llm.user_message(QUESTION, ctx))
              + BASE_LLM["max_tokens"])
     assert total <= budget
 
@@ -61,14 +61,14 @@ def _budget_for(question, lessons, chunks):
     from gateway import domain, llm
     from gateway.context import _combine
     system = domain.get_domain()["system_prompt"]
-    return (BASE_LLM["max_tokens"] + llm.estimate_tokens(system)
-            + llm.estimate_tokens(llm.user_message(question, _combine(lessons, chunks))))
+    return (BASE_LLM["max_tokens"] + llm.count_tokens(system)
+            + llm.count_tokens(llm.user_message(question, _combine(lessons, chunks))))
 
 
 def _total(ctx):
     from gateway import domain, llm
-    return (llm.estimate_tokens(domain.get_domain()["system_prompt"])
-            + llm.estimate_tokens(llm.user_message(QUESTION, ctx)) + BASE_LLM["max_tokens"])
+    return (llm.count_tokens(domain.get_domain()["system_prompt"])
+            + llm.count_tokens(llm.user_message(QUESTION, ctx)) + BASE_LLM["max_tokens"])
 
 
 def test_t6_budget_skips_a_big_chunk_and_keeps_filling(configure):

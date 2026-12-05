@@ -2,7 +2,7 @@
 
 from .amp import format_lessons_for_prompt
 from .domain import get_domain
-from .llm import _load_config, estimate_tokens, user_message
+from .llm import _load_config, count_tokens, user_message
 from .rag import format_context
 
 
@@ -37,10 +37,10 @@ def build_context(question: str, lessons: list[dict], chunks: list[dict]):
     if not budget:
         return _combine(lessons, chunks), lessons, chunks
 
-    room = budget - cfg["max_tokens"] - estimate_tokens(get_domain()["system_prompt"])
+    room = budget - cfg["max_tokens"] - count_tokens(get_domain()["system_prompt"])
 
     def fits(ls, cs):
-        return estimate_tokens(user_message(question, _combine(ls, cs))) <= room
+        return count_tokens(user_message(question, _combine(ls, cs))) <= room
 
     ranked = _rank(chunks)
     queue = [("lesson", l) for l in lessons] + [("chunk", i) for i in ranked]

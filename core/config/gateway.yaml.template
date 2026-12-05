@@ -19,10 +19,18 @@ llm:
   # (optional; omit for a key-less local server).
   # base_url: http://127.0.0.1:8080/v1
   # api_key_env: LOCAL_LLM_API_KEY
-  # Optional total context window of the model. When set, the lowest-scored
-  # retrieved chunks are dropped (lessons are kept first) so the system prompt,
-  # context and question fit in max_context_tokens - max_tokens.
+  # Optional total context window of the model. When set, the system prompt,
+  # context and question are fitted into max_context_tokens - max_tokens:
+  # lessons first, then chunks best first; a chunk that doesn't fit is skipped,
+  # and if none fits the top chunk is truncated (marked " [...]").
   # max_context_tokens: 2048
+  # How the budget counts tokens. Without a tokenizer it estimates
+  # len(text) / chars_per_token (default 3); lower it for models whose
+  # tokenizer packs fewer characters per token.
+  # chars_per_token: 3
+  # openai_compat only: count with the model's own tokenizer instead
+  # (llama-server's /tokenize endpoint).
+  # tokenize_url: http://127.0.0.1:8080/tokenize
 
 server:
   host: 0.0.0.0

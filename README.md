@@ -325,12 +325,21 @@ llm:
   temperature: 0.1
   max_tokens: 512
   max_context_tokens: 2048
+  tokenize_url: http://127.0.0.1:8080/tokenize
 ```
 
-`max_context_tokens` (optional) is the model's total window. When set, retrieved
-chunks are dropped lowest score first, keeping lessons before chunks, until the
-system prompt, context and question fit in `max_context_tokens - max_tokens`
-(estimated at 3 characters per token). Without it the context is unchanged.
+`max_context_tokens` (optional) is the model's total window. When set, the
+system prompt, context and question are fitted into `max_context_tokens -
+max_tokens`: lessons first, then chunks best first (exact-ID hits, then by
+score). A chunk that doesn't fit is skipped and filling continues with the next,
+so smaller chunks still get in. If no chunk fits at all, the top chunk is
+truncated to fit and marked ` [...]`; the context is never empty when retrieval
+returned something. Without `max_context_tokens` the context is unchanged.
+
+Tokens are counted with the model's own tokenizer when `tokenize_url` is set
+(`openai_compat` only; llama-server's `/tokenize`). Otherwise they are estimated
+as characters / `chars_per_token` (default 3). The estimate runs low on some
+small-model tokenizers, so set `tokenize_url` for small windows.
 
 ## Technical Stack
 
