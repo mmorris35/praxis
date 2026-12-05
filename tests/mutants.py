@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Mutation check for the domain-profile / provider / context-budget twins.
+
+For each mutant: copy the repo to a temp dir, apply the mutant there, run the
+whole test suite, and require that every named twin FAILS. The working tree is
+never modified; the temp copy is deleted afterwards. Also checks that the named
+twins pass on the unmutated copy.
+
+    python tests/mutants.py        # exit 0 = every mutant killed by its twin
+"""
+
+import shutil
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+T = "tests/gateway_domain/"
+
+MUTANTS = [
+    {
+        "id": "M1",
+        "what": "the default profile loads the CMMC prompt",
+        "file": "core/gateway/domain.py",
+        "old": 'path = DOMAINS_DIR / f"{domain_id}.yaml"',
+        "new": 'path = DOMAINS_DIR / ("cmmc.yaml" if domain_id == "default" else f"{domain_id}.yaml")',
+        "twins": ["test_t1_default_prompt_sent"],
+    },
+    {
+        "id": "M2",
+        "what": "the key-sniffing order comes back",
+        "file": "core/gateway/llm.py",
+        "old": '    provider = cfg.get("provider")\n',
+        "new": ('    provider = ("anthropic" if os.environ.get("ANTHROPIC_API_KEY") else "openai"'
+                ' if os.environ.get("OPENAI_API_KEY") else cfg.get("provider"))\n'),
+        "twins": ["test_t4_openai_compat_hits_local_server_once",
+                  "test_t5_check_config_refuses_by_name",
+                  "test_t5_gateway_refuses_at_startup"],
+    },
+    {
+        "id": "M3",
+        "what": "trimming drops lessons first",
+        "file": "core/gateway/context.py",
+        "old": 'queue = [("lesson", l) for l in lessons] + [("chunk", i) for i in ranked]',
+        "new": 'queue = [("chunk", i) for i in ranked] + [("lesson", l) for l in lessons]',
+        "twins": ["test_t6_budget_drops_lowest_score_keeps_lessons"],
+    },
+]
+
+IGNORE = shutil.ignore_patterns(".git", ".venv", "venv", "__pycache__", ".pytest_cache", "logs")
+
+
+def _copy() -> Path:
+    tmp = Path(tempfile.mkdtemp(prefix="praxis-mutant-"))
+    shutil.copytree(ROOT, tmp / "repo", ignore=IGNORE)
+    return tmp
+
+
+def _run(repo: Path, args: list[str]) -> dict[str, str]:
+    """Run pytest in repo; return {test function name: 'passed'|'failed'} (failed wins)."""
+    xml = repo / "junit.xml"
+    subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--continue-on-collection-errors",
+                    f"--junitxml={xml}", *args], cwd=repo, capture_output=True, text=True)
+    results: dict[str, str] = {}
+    for case in ET.parse(xml).getroot().iter("testcase"):
+        name = case.get("name").split("[")[0]
+        bad = case.find("failure") is not None or case.find("error") is not None
+        if bad:
+            results[name] = "failed"
+        elif case.find("skipped") is None:
+            results.setdefault(name, "passed")
+    return results
+
+
+def main() -> int:
+    ok = True
+
+    tmp = _copy()
+    try:
+        base = _run(tmp / "repo", [T])
+    finally:
+        shutil.rmtree(tmp)
+    for m in MUTANTS:
+        for twin in m["twins"]:
+            if base.get(twin) != "passed":
+                print(f"BASELINE {twin}: {base.get(twin, 'missing')} (must pass unmutated)")
+                ok = False
+
+    for m in MUTANTS:
+        tmp = _copy()
+        try:
+            target = tmp / "repo" / m["file"]
+            src = target.read_text()
+            if src.count(m["old"]) != 1:
+                print(f"{m['id']}: mutation site not found exactly once in {m['file']}")
+                ok = False
+                continue
+            target.write_text(src.replace(m["old"], m["new"]))
+            res = _run(tmp / "repo", ["tests"])
+        finally:
+            shutil.rmtree(tmp)
+        failed = sorted(n for n, r in res.items() if r == "failed")
+        for twin in m["twins"]:
+            killed = res.get(twin) == "failed"
+            ok &= killed
+            print(f"{m['id']} ({m['what']}): {'KILLED' if killed else 'SURVIVED'} by {twin}")
+        print(f"   all failing tests under {m['id']}: {', '.join(failed) or 'none'}")
+
+    print("ALL MUTANTS KILLED" if ok else "MUTANT CHECK FAILED")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
