@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mutation check for the domain-profile / provider / context-budget twins.
+"""Mutation check for the domain-profile / provider / context-budget / retrieval twins.
 
 For each mutant: copy the repo to a temp dir, apply the mutant there, run the
 whole test suite, and require that every named twin FAILS. The working tree is
@@ -46,6 +46,38 @@ MUTANTS = [
         "old": 'queue = [("lesson", l) for l in lessons] + [("chunk", i) for i in ranked]',
         "new": 'queue = [("chunk", i) for i in ranked] + [("lesson", l) for l in lessons]',
         "twins": ["test_t6_budget_drops_lowest_score_keeps_lessons"],
+    },
+    {
+        "id": "M4",
+        "what": "budget filling stops at the first chunk that does not fit",
+        "file": "core/gateway/context.py",
+        "old": "            continue\n        kept_lessons, kept_idx = trial_lessons, trial_idx",
+        "new": "            break\n        kept_lessons, kept_idx = trial_lessons, trial_idx",
+        "twins": ["test_t6_budget_skips_a_big_chunk_and_keeps_filling"],
+    },
+    {
+        "id": "M5",
+        "what": "exact-ID lookups run only in the primary collection",
+        "file": "core/gateway/rag.py",
+        "old": '        rules = _exact_id_rules(col_name, cfg["collection"])\n',
+        "new": ('        rules = _exact_id_rules(col_name, cfg["collection"])'
+                ' if col_name == cfg["collection"] else []\n'),
+        "twins": ["test_t8_exact_id_in_non_primary_collection",
+                  "test_t8_every_reference_every_collection",
+                  "test_t2_exact_id_behaviour_matches_5dc8634"],
+    },
+    {
+        "id": "M6",
+        "what": "the wiki generator calls Anthropic directly",
+        "file": "core/wiki/generator.py",
+        "old": "        content = asyncio.run(llm.complete(prompt, max_tokens=self.config.max_tokens))\n",
+        "new": ("        import anthropic\n"
+                "        content = anthropic.Anthropic(api_key=\"unused\").messages.create(\n"
+                "            model=\"claude-sonnet-4-20250514\", max_tokens=self.config.max_tokens,\n"
+                "            messages=[{\"role\": \"user\", \"content\": prompt}],\n"
+                "        ).content[0].text\n"),
+        "twins": ["test_t10_wiki_page_uses_configured_provider",
+                  "test_t10_no_direct_vendor_client_in_core"],
     },
 ]
 
