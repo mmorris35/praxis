@@ -1,4 +1,7 @@
+import math
 import os
+
+import requests
 import yaml
 from pathlib import Path
 
@@ -9,8 +12,9 @@ _config = None
 PROVIDERS = ("anthropic", "openai", "openai_compat")
 _DEFAULT_KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 
-# Rough, conservative token estimate for the context budget (no tokenizer needed).
-CHARS_PER_TOKEN = 3
+# Token estimate for the context budget when the model's tokenizer isn't
+# available: llm.chars_per_token, else this.
+DEFAULT_CHARS_PER_TOKEN = 3
 
 
 def _load_config():
@@ -31,15 +35,41 @@ def check_config(cfg: dict = None) -> str:
         raise ValueError(f"llm.provider {provider!r} is not supported; use one of: {', '.join(PROVIDERS)}")
     if provider == "openai_compat" and not cfg.get("base_url"):
         raise ValueError("llm.provider 'openai_compat' needs llm.base_url (e.g. http://127.0.0.1:8080/v1)")
+    if cfg.get("tokenize_url") and provider != "openai_compat":
+        raise ValueError(f"llm.tokenize_url is for provider 'openai_compat' only, not {provider!r}")
+    cpt = cfg.get("chars_per_token", DEFAULT_CHARS_PER_TOKEN)
+    if isinstance(cpt, bool) or not isinstance(cpt, (int, float)) or cpt <= 0:
+        raise ValueError(f"llm.chars_per_token must be a positive number, not {cpt!r}")
     return provider
 
 
-def estimate_tokens(text: str) -> int:
-    return -(-len(text) // CHARS_PER_TOKEN)
+def count_tokens(text: str, cfg: dict = None) -> int:
+    """Tokens in text, for the context budget.
+
+    With provider openai_compat and llm.tokenize_url set (llama-server's
+    /tokenize), the model's own tokenizer counts. Otherwise it is an estimate:
+    len(text) / llm.chars_per_token (default 3), rounded up.
+    """
+    if cfg is None:
+        cfg = _load_config()["llm"]
+    url = cfg.get("tokenize_url")
+    if url and cfg.get("provider") == "openai_compat":
+        return _tokenizer_count(url, text)
+    return math.ceil(len(text) / (cfg.get("chars_per_token") or DEFAULT_CHARS_PER_TOKEN))
+
+
+def _tokenizer_count(url: str, text: str) -> int:
+    try:
+        resp = requests.post(url, json={"content": text}, timeout=10)
+        resp.raise_for_status()
+        return len(resp.json()["tokens"])
+    except Exception as e:
+        raise RuntimeError(f"llm.tokenize_url {url} failed: {type(e).__name__}: {e}") from None
 
 
 def user_message(question: str, context: str) -> str:
-    return f"## Guideline Excerpts\n\n{context}\n\n## Question\n\n{question}"
+    """The user turn: the profile's context_header over the passages, then the question."""
+    return f"## {get_domain()['context_header']}\n\n{context}\n\n## Question\n\n{question}"
 
 
 def _api_key(provider: str, cfg: dict) -> str:
@@ -63,30 +93,38 @@ def _make_client(provider: str, cfg: dict):
     return AsyncOpenAI(api_key=key, base_url=cfg.get("base_url"))
 
 
-async def chat(question: str, context: str) -> str:
+async def complete(user: str, system: str = None, max_tokens: int = None) -> str:
+    """One request to the configured provider (llm.provider); returns the reply text.
+    Every model call in Praxis -- answers and wiki pages -- goes through here."""
     cfg = _load_config()["llm"]
     provider = check_config(cfg)
-    system_prompt = get_domain()["system_prompt"]
-    message = user_message(question, context)
     client = _make_client(provider, cfg)
+    max_tokens = max_tokens or cfg["max_tokens"]
 
     if provider == "anthropic":
+        kwargs = {}
+        if system:
+            kwargs["system"] = system
         resp = await client.messages.create(
             model=cfg["model"],
-            max_tokens=cfg["max_tokens"],
+            max_tokens=max_tokens,
             temperature=cfg["temperature"],
-            system=system_prompt,
-            messages=[{"role": "user", "content": message}],
+            messages=[{"role": "user", "content": user}],
+            **kwargs,
         )
         return resp.content[0].text
 
+    messages = [{"role": "system", "content": system}] if system else []
+    messages.append({"role": "user", "content": user})
     resp = await client.chat.completions.create(
         model=cfg["model"],
-        max_tokens=cfg["max_tokens"],
+        max_tokens=max_tokens,
         temperature=cfg["temperature"],
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": message},
-        ],
+        messages=messages,
     )
     return resp.choices[0].message.content
+
+
+async def chat(question: str, context: str) -> str:
+    """Answer a question from context, with the domain's system prompt."""
+    return await complete(user_message(question, context), system=get_domain()["system_prompt"])

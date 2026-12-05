@@ -92,9 +92,12 @@ class TestListDomains:
     def test_returns_config(self, mock_config):
         from core.mcp.server import list_domains
 
-        mock_config.return_value = {"rag": {"collection": "cmmc", "chroma_path": "data/chroma"}}
+        mock_config.return_value = {"rag": {"collection": "cmmc", "chroma_path": "data/chroma",
+                                            "extra_collections": ["graph"]}}
         result = list_domains()
-        assert result["collection"] == "cmmc"
+        assert result["primary"] == "cmmc"
+        assert result["collections"] == ["cmmc", "graph"]
+        assert result["chroma_path"] == "data/chroma"
 
 
 class TestServerSetup:

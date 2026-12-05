@@ -112,7 +112,7 @@ Recommendation: Add a `Path.resolve()` check in `write_page()` to assert the res
 `export_wiki` (cli.py line 136) unconditionally calls `shutil.rmtree(dst)` if the destination exists. A user invoking `praxis wiki export -o /` or `praxis wiki export -o ~` would delete their home directory. The CLI has no guard against this.
 
 ### OllamaEmbeddingFunction Default URL
-`OllamaEmbeddingFunction.__init__` defaults `base_url` to `"http://100.87.147.89:11434"` (a hardcoded IP). This default is never used in the wiki path (generator and feedback always pass `config.ollama_url`, which defaults to `localhost`), but it is a landmine for anyone instantiating the class directly or reusing it from the gateway.
+`OllamaEmbeddingFunction.__init__` defaults `base_url` to `"http://localhost:11434"` (a hardcoded private address, now localhost). This default is never used in the wiki path (generator and feedback always pass `config.ollama_url`, which defaults to `localhost`), but it is a landmine for anyone instantiating the class directly or reusing it from the gateway.
 
 ### `pass` in cli.py
 The `pass` on line 10 is the body of the `wiki()` Click group function — this is correct Click idiom and not a stub.

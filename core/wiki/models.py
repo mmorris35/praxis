@@ -1,6 +1,5 @@
 """Data models for Wiki Mode."""
 
-import os
 from pathlib import Path
 from typing import Any, Optional
 from pydantic import BaseModel, Field
@@ -11,9 +10,11 @@ class WikiConfig(BaseModel):
     output_dir: Path = Field(default=Path("wiki"))
     collection_name: str = Field(default="praxis")
     chroma_path: str = Field(default="data/chroma")
-    embedding_model: str = Field(default="nomic-embed-text")
-    ollama_url: str = Field(default="http://localhost:11434")
-    llm_model: str = Field(default_factory=lambda: os.environ.get("PRAXIS_LLM_MODEL", "claude-sonnet-4-20250514"))
+    # Same embedding model as the gateway (core/gateway/rag.py), so pages fed
+    # back into a collection match the vectors already in it.
+    embedding_model: str = Field(default="all-MiniLM-L6-v2")
+    # The model and provider are the gateway's llm section; this is the reply cap.
+    max_tokens: int = Field(default=2000)
     max_chunks_per_page: int = Field(default=10)
 
 

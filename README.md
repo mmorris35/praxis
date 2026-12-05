@@ -105,7 +105,9 @@ praxis wiki generate \
 **Pipeline:**
 1. Extract chunks from ChromaDB
 2. Cluster by concept (control_id, title)
-3. Generate markdown pages via LLM distillation
+3. Generate markdown pages via LLM distillation (the gateway's `llm` section in
+   `core/config/gateway.yaml`: same provider and model as answers, so a local
+   `openai_compat` model keeps the wiki offline too)
 4. Inject wikilinks across related concepts
 5. Build knowledge graph (graph.json, link-map.json)
 6. Upsert wiki pages back into ChromaDB for retrieval
@@ -258,7 +260,8 @@ Agents get `knowledge_search` as a tool — they call it instead of guessing at 
 
 The gateway (`core/gateway`) holds no domain knowledge. Everything a domain
 changes lives in a profile, `core/config/domains/<id>.yaml`, selected with
-`domain: <id>` in `core/config/gateway.yaml` (absent means `default`):
+`domain: <id>` in `core/config/gateway.yaml`. `domain:` is required, like
+`llm.provider`: the gateway and the MCP server refuse to start without it.
 
 | Field | Used for |
 |-------|----------|
@@ -268,19 +271,39 @@ changes lives in a profile, `core/config/domains/<id>.yaml`, selected with
 | `refinement_tags` | default tags on `/api/correct` |
 | `expert_key_env` | env var holding the refinement key |
 | `amp_agent`, `amp_tags`, `amp_title_prefix` | AMP agent name, lesson tags and lesson title prefix |
-| `exact_id` | list of `{collection_match, id_pattern}` rules for exact-ID lookups |
+| `exact_id` | list of exact-ID rules (below); `[]` means semantic search only |
+| `context_header` | optional heading over the retrieved passages in the user message (default `Sources`) |
 
-An `exact_id` rule applies to collections whose name contains any
-`collection_match` entry (`"@primary"` means the `rag.collection` itself). Each
-control reference found in the question is looked up as `id_pattern` with
-`{ref}` replaced by the upper-cased reference. No rules means semantic search only.
+An `exact_id` rule finds references in the question and fetches those chunks
+before semantic search:
+
+| Rule field | Meaning |
+|------------|---------|
+| `collection_match` | collections it applies to: any whose name contains an entry; `"@primary"` is `rag.collection`, `"@all"` is every collection |
+| `ref_patterns` | regexes that find references (e.g. `3.13.11`, `AU-6`) in the question |
+| `id_pattern` | optional: chunk id to fetch, `{ref}` replaced by the upper-cased reference |
+| `metadata_field` | optional: fetch chunks whose metadata field equals the reference |
+
+A rule needs `id_pattern` or `metadata_field`. The lookup runs in every
+collection a rule applies to, and the chunks it finds lead the results: the
+reranker orders them but cannot push them out of the top k. A bad rule (no
+`ref_patterns`, a regex that doesn't compile) refuses at startup, naming the rule.
 
 Two profiles ship:
 
 - `default` answers only from the retrieved passages, cites source numbers, and
-  says so when the passages don't hold the answer. No topic gate, no exact-ID rules.
+  says so when the passages don't hold the answer. No topic gate. Its exact-ID
+  rule looks up dotted control numbers (`3.13.11`) and family-number ids (`AU-6`)
+  by `control_id` metadata in every collection.
 - `cmmc` is CMMC-Buddy's persona, refusal text, tags, key env and exact-ID rule,
   carried over unchanged.
+
+Retrieval has a regression set, `tests/retrieval/cases.yaml`. To measure hit@k
+against an index (point it at a copy; Chroma can write on open):
+
+```bash
+python tests/retrieval/hit_at_k.py --chroma /path/to/chroma-copy --primary <collection>
+```
 
 To add a domain, copy `default.yaml` to `core/config/domains/<id>.yaml`, edit it,
 and set `domain: <id>`.
@@ -306,12 +329,21 @@ llm:
   temperature: 0.1
   max_tokens: 512
   max_context_tokens: 2048
+  tokenize_url: http://127.0.0.1:8080/tokenize
 ```
 
-`max_context_tokens` (optional) is the model's total window. When set, retrieved
-chunks are dropped lowest score first, keeping lessons before chunks, until the
-system prompt, context and question fit in `max_context_tokens - max_tokens`
-(estimated at 3 characters per token). Without it the context is unchanged.
+`max_context_tokens` (optional) is the model's total window. When set, the
+system prompt, context and question are fitted into `max_context_tokens -
+max_tokens`: lessons first, then chunks best first (exact-ID hits, then by
+score). A chunk that doesn't fit is skipped and filling continues with the next,
+so smaller chunks still get in. If no chunk fits at all, the top chunk is
+truncated to fit and marked ` [...]`; the context is never empty when retrieval
+returned something. Without `max_context_tokens` the context is unchanged.
+
+Tokens are counted with the model's own tokenizer when `tokenize_url` is set
+(`openai_compat` only; llama-server's `/tokenize`). Otherwise they are estimated
+as characters / `chars_per_token` (default 3). The estimate runs low on some
+small-model tokenizers, so set `tokenize_url` for small windows.
 
 ## Technical Stack
 

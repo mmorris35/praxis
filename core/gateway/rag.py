@@ -1,5 +1,4 @@
 import os
-import re
 import requests
 import chromadb
 import yaml
@@ -103,31 +102,75 @@ def _get_all_collection_names():
     return names
 
 
-def _extract_control_refs(query):
-    """Extract control references from query."""
-    refs = []
-    refs.extend(re.findall(r'\b(\d+\.\d+\.\d+)\b', query))
-    refs.extend(re.findall(r'\b([A-Z]{2}-\d+(?:\.\d+)?)\b', query, re.IGNORECASE))
-    refs.extend(re.findall(r'\b(AC\.L2-\d+\.\d+\.\d+-[a-z])\b', query, re.IGNORECASE))
-    refs.extend(re.findall(r'\b([A-Z]{2}\.L2-\d+\.\d+\.\d+(?:-[a-z])?)\b', query, re.IGNORECASE))
-    return list(set(refs))
+def _exact_id_rules(col_name: str, primary: str) -> list[dict]:
+    """The domain's exact-ID rules that apply to this collection."""
+    rules = []
+    for rule in get_domain()["exact_id"]:
+        hit = any(
+            True if m == "@all" else col_name == primary if m == "@primary" else m in col_name
+            for m in rule["collection_match"]
+        )
+        if hit:
+            rules.append(rule)
+    return rules
 
 
-def _exact_id_patterns(col_name: str, primary: str) -> list[str]:
-    """id_patterns of the domain's exact-ID rules that apply to this collection."""
-    patterns = []
-    for rule in get_domain()["exact_id"] or []:
-        matches = rule["collection_match"]
-        if isinstance(matches, str):
-            matches = [matches]
-        hit = any(col_name == primary if m == "@primary" else m in col_name for m in matches)
-        if hit and rule["id_pattern"] not in patterns:
-            patterns.append(rule["id_pattern"])
-    return patterns
+def _refs(rule: dict, query: str) -> list[str]:
+    """References in the query found by the rule's ref_patterns (deduplicated)."""
+    return list({m.group(0) for rx in rule["ref_regexes"] for m in rx.finditer(query)})
+
+
+def _chunk(chunk_id, doc, meta, distance, exact=False) -> dict:
+    meta = meta or {}
+    chunk = {
+        "id": chunk_id,
+        "text": doc,
+        "source": meta.get("source", ""),
+        "agency": meta.get("source", ""),
+        "section": meta.get("control_id", meta.get("section", meta.get("category", ""))),
+        "control_id": meta.get("control_id", meta.get("title", "")),
+        "control_title": meta.get("control_title", meta.get("title", "")),
+        "start_page": "",
+        "end_page": "",
+        "distance": distance,
+    }
+    if exact:
+        chunk["exact"] = True
+    return chunk
+
+
+def _exact_lookup(col, rule: dict, query: str, seen_ids: dict) -> None:
+    """Fetch the chunks the rule names for each reference in the query.
+
+    An id hit (distance 0) replaces an earlier entry for the same id; a metadata
+    hit (distance 0.1) only fills an empty slot.
+    """
+    for ref in _refs(rule, query):
+        lookups = []
+        if rule.get("id_pattern"):
+            lookups.append(({"ids": [rule["id_pattern"].replace("{ref}", ref.upper())]}, 0))
+        if rule.get("metadata_field"):
+            lookups.append(({"where": {rule["metadata_field"]: ref}}, 0.1))
+        for kwargs, distance in lookups:
+            try:
+                found = col.get(**kwargs)
+            except Exception:
+                continue
+            for i, doc in enumerate(found["documents"] or []):
+                chunk_id = found["ids"][i]
+                if distance == 0 or chunk_id not in seen_ids:
+                    seen_ids[chunk_id] = (_chunk(chunk_id, doc, found["metadatas"][i], distance, exact=True), distance)
 
 
 def retrieve(query: str, top_k: int = None, expand: bool = False) -> list[dict]:
-    """Hybrid retrieval across all configured collections."""
+    """Hybrid retrieval across all configured collections.
+
+    Exact-ID first: in every collection one of the domain's exact_id rules
+    applies to, references found in the query (by the rule's ref_patterns)
+    are looked up by id / metadata before semantic search. Those chunks are
+    returned ahead of the semantic results, so the reranker can order them
+    but never push them out of the top_k.
+    """
     cfg = _load_config()["rag"]
     if top_k is None:
         top_k = cfg["top_k"]
@@ -141,55 +184,9 @@ def retrieve(query: str, top_k: int = None, expand: bool = False) -> list[dict]:
         except Exception:
             continue
 
-        # Exact control reference match (only where a domain exact-ID rule applies)
-        id_patterns = _exact_id_patterns(col_name, cfg["collection"])
-        if id_patterns:
-            control_refs = _extract_control_refs(query)
-            for ref in control_refs:
-                for id_pattern in id_patterns:
-                    exact_id = id_pattern.replace("{ref}", ref.upper())
-                    try:
-                        exact = col.get(ids=[exact_id])
-                        if exact["documents"]:
-                            for i, doc in enumerate(exact["documents"]):
-                                chunk_id = exact["ids"][i]
-                                meta = exact["metadatas"][i]
-                                seen_ids[chunk_id] = ({
-                                    "id": chunk_id,
-                                    "text": doc,
-                                    "source": meta.get("source", ""),
-                                    "agency": meta.get("source", ""),
-                                    "section": meta.get("control_id", ""),
-                                    "control_id": meta.get("control_id", ""),
-                                    "control_title": meta.get("control_title", ""),
-                                    "start_page": "",
-                                    "end_page": "",
-                                    "distance": 0,
-                                }, 0)
-                    except:
-                        pass
-
-                try:
-                    exact = col.get(where={"control_id": ref})
-                    if exact["documents"]:
-                        for i, doc in enumerate(exact["documents"]):
-                            chunk_id = exact["ids"][i]
-                            meta = exact["metadatas"][i]
-                            if chunk_id not in seen_ids:
-                                seen_ids[chunk_id] = ({
-                                    "id": chunk_id,
-                                    "text": doc,
-                                    "source": meta.get("source", ""),
-                                    "agency": meta.get("source", ""),
-                                    "section": meta.get("control_id", ""),
-                                    "control_id": meta.get("control_id", ""),
-                                    "control_title": meta.get("control_title", ""),
-                                    "start_page": "",
-                                    "end_page": "",
-                                    "distance": 0.1,
-                                }, 0.1)
-                except:
-                    pass
+        rules = _exact_id_rules(col_name, cfg["collection"])
+        for rule in rules:
+            _exact_lookup(col, rule, query, seen_ids)
 
         # Semantic search
         ann_k = max(top_k, 20)
@@ -197,24 +194,16 @@ def retrieve(query: str, top_k: int = None, expand: bool = False) -> list[dict]:
         for i in range(len(results["ids"][0])):
             chunk_id = results["ids"][0][i]
             distance = results["distances"][0][i] if results.get("distances") else 999
-            meta = results["metadatas"][0][i]
-
-            if chunk_id not in seen_ids or distance < seen_ids[chunk_id][1]:
-                seen_ids[chunk_id] = ({
-                    "id": chunk_id,
-                    "text": results["documents"][0][i],
-                    "source": meta.get("source", ""),
-                    "agency": meta.get("source", ""),
-                    "section": meta.get("control_id", meta.get("section", meta.get("category", ""))),
-                    "control_id": meta.get("control_id", meta.get("title", "")),
-                    "control_title": meta.get("control_title", meta.get("title", "")),
-                    "start_page": "",
-                    "end_page": "",
-                    "distance": distance,
-                }, distance)
+            known = seen_ids.get(chunk_id)
+            if known is None or (not known[0].get("exact") and distance < known[1]):
+                seen_ids[chunk_id] = (_chunk(chunk_id, results["documents"][0][i],
+                                             results["metadatas"][0][i], distance), distance)
 
     all_chunks = [v[0] for v in sorted(seen_ids.values(), key=lambda x: x[1])]
-    return _rerank(query, all_chunks, top_k)
+    ranked = _rerank(query, all_chunks, len(all_chunks))
+    exact = [c for c in ranked if c.get("exact")]
+    rest = [c for c in ranked if not c.get("exact")]
+    return (exact + rest)[:top_k]
 
 
 def format_context(chunks: list[dict]) -> str:

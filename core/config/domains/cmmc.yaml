@@ -42,10 +42,20 @@ expert_key_env: "CMMC_EXPERT_KEY"
 amp_agent: "cmmc-buddy"
 amp_tags: ["refinement", "cmmc", "800-171"]
 amp_title_prefix: "CMMC refinement: "
+# Heading over the retrieved passages; the system prompt above refers to it.
+context_header: "Guideline Excerpts"
 # An exact-ID rule applies to collections whose name contains any
-# collection_match entry ("@primary" = the rag.collection in gateway.yaml).
-# Each control reference found in the question is looked up as id_pattern
-# with {ref} replaced by the upper-cased reference.
+# collection_match entry ("@primary" = the rag.collection in gateway.yaml,
+# "@all" = every collection). Each reference that ref_patterns find in the
+# question is looked up, before semantic search, as id_pattern with {ref}
+# replaced by the upper-cased reference, and as metadata_field == reference.
+# These are the patterns the gateway had in code at 5dc8634.
 exact_id:
   - collection_match: ["cmmc", "nist", "@primary"]
+    ref_patterns:
+      - '\b(\d+\.\d+\.\d+)\b'
+      - '(?i)\b([A-Z]{2}-\d+(?:\.\d+)?)\b'
+      - '(?i)\b(AC\.L2-\d+\.\d+\.\d+-[a-z])\b'
+      - '(?i)\b([A-Z]{2}\.L2-\d+\.\d+\.\d+(?:-[a-z])?)\b'
     id_pattern: "CMMC_{ref}"
+    metadata_field: control_id

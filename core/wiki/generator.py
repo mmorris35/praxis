@@ -1,13 +1,14 @@
 """Wiki page generator — distills ChromaDB chunks into structured markdown pages."""
 
+import asyncio
 import logging
 import time
 import chromadb
-import anthropic
 from collections import defaultdict
 from datetime import datetime, timezone
 from slugify import slugify
-from core.gateway.rag import OllamaEmbeddingFunction
+from core.gateway import llm
+from core.gateway.rag import LocalEmbeddingFunction
 from core.wiki.models import WikiConfig, WikiPage, ConceptCluster
 
 logger = logging.getLogger("praxis.wiki")
@@ -20,21 +21,12 @@ class WikiGenerator:
         self.config = config
         self._client: chromadb.ClientAPI | None = chroma_client
         self._collection: chromadb.Collection | None = None
-        self._anthropic: anthropic.Anthropic | None = None
-
-    def _get_anthropic(self) -> anthropic.Anthropic:
-        if self._anthropic is None:
-            self._anthropic = anthropic.Anthropic()
-        return self._anthropic
 
     def _get_collection(self) -> chromadb.Collection:
         if self._collection is None:
             if self._client is None:
                 self._client = chromadb.PersistentClient(path=self.config.chroma_path)
-            embedding_fn = OllamaEmbeddingFunction(
-                model=self.config.embedding_model,
-                base_url=self.config.ollama_url,
-            )
+            embedding_fn = LocalEmbeddingFunction(model=self.config.embedding_model)
             self._collection = self._client.get_collection(
                 name=self.config.collection_name,
                 embedding_function=embedding_fn,
@@ -128,17 +120,9 @@ Source chunks:
 {chunk_texts}"""
 
     def generate_page(self, cluster: ConceptCluster) -> WikiPage:
-        """Use LLM to distill a concept cluster into a wiki page."""
-        client = self._get_anthropic()
+        """Use the configured LLM (gateway.yaml llm.provider) to distill a cluster into a page."""
         prompt = self._build_distillation_prompt(cluster)
-
-        response = client.messages.create(
-            model=self.config.llm_model,
-            max_tokens=2000,
-            messages=[{"role": "user", "content": prompt}],
-        )
-
-        content = response.content[0].text
+        content = asyncio.run(llm.complete(prompt, max_tokens=self.config.max_tokens))
 
         return WikiPage(
             slug=cluster.slug,

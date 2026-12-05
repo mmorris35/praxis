@@ -1,13 +1,22 @@
-"""AMP (Agent Memory Protocol) integration. Recall is disabled until each domain has its own lesson set."""
+"""AMP (Agent Memory Protocol) integration. Recall is disabled until each domain has its own lesson set.
+
+The AMP server is `amp.nellie_url` in core/config/gateway.yaml. When it is unset
+or empty, AMP is off: nothing is sent anywhere and learn() returns None.
+"""
 
 import os
 import json
 import requests
 from typing import Optional
 
-from .domain import get_domain
+from .domain import _load_config, get_domain
 
-NELLIE_URL = os.environ.get("AMP_SERVER_URL", "http://100.87.147.89:8765")
+
+def server_url() -> Optional[str]:
+    """The AMP server URL from config (amp.nellie_url), or None when AMP is off."""
+    amp_cfg = (_load_config() or {}).get("amp") or {}
+    url = amp_cfg.get("nellie_url")
+    return url.rstrip("/") if url else None
 
 
 def agent_name() -> str:
@@ -16,10 +25,13 @@ def agent_name() -> str:
 
 
 def _invoke(tool: str, arguments: dict) -> Optional[dict]:
-    """Call an AMP-compliant MCP server."""
+    """Call an AMP-compliant MCP server. Returns None when AMP is off."""
+    url = server_url()
+    if not url:
+        return None
     try:
         resp = requests.post(
-            f"{NELLIE_URL}/mcp/invoke",
+            f"{url}/mcp/invoke",
             json={"name": tool, "arguments": arguments},
             timeout=5,
         )

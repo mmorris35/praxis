@@ -1,0 +1,99 @@
+# Retrieval regression set: the answerable questions of an offline bake-off
+# over a compliance knowledge base (800-171 / 800-53 controls, Microsoft Graph
+# API reference, CISA SCuBA baselines, Azure Monitor / Sentinel docs).
+#
+# A case is a hit when every entry in `expect` is satisfied within the top k
+# retrieved chunks. An entry is satisfied by any one of its `any` alternatives;
+# an alternative matches a chunk when every key it gives (source, section, id)
+# equals the chunk's.
+#
+# Run against a Chroma store with tests/retrieval/hit_at_k.py (see its --help).
+k: 4
+cases:
+  - id: q01
+    question: "What does NIST SP 800-171 control 3.13.11 require?"
+    expect:
+      - any: [{source: "800-171", section: "3.13.11"}]
+  - id: q02
+    question: "How often must audit logs be reviewed under 3.3.5 or AU-6?"
+    expect:
+      - any: [{source: "800-171", section: "3.3.5"}, {source: "800-53", section: "AU-6"}]
+  - id: q03
+    question: "What does control 3.1.12 say about remote access sessions?"
+    expect:
+      - any: [{source: "800-171", section: "3.1.12"}]
+  - id: q04
+    question: "What is required for multifactor authentication under 3.5.3?"
+    expect:
+      - any: [{source: "800-171", section: "3.5.3"}]
+  - id: q05
+    question: "What does 3.1.8 require about unsuccessful logon attempts?"
+    expect:
+      - any: [{source: "800-171", section: "3.1.8"}]
+  - id: q06
+    question: "What does control 3.4.6 (least functionality) require?"
+    expect:
+      - any: [{source: "800-171", section: "3.4.6"}]
+  - id: q07
+    question: "What evidence would an assessor examine for 3.13.11 cryptographic protection?"
+    expect:
+      - any: [{source: "800-171", section: "3.13.11"}]
+  - id: q08
+    question: "Which Microsoft Graph endpoint lists the roles assigned to a user?"
+    expect:
+      - any:
+          - {id: "graph-v1.0-user-list-memberof-0"}
+          - {id: "graph-v1.0-user-list-approleassignments-0"}
+          - {id: "graph-v1.0-rbacapplication-list-roleassignments-0"}
+          - {id: "graph-v1.0-rbacapplication-list-roleassignments-1"}
+          - {id: "graph-v1.0-rbacapplication-list-roleassignments-2"}
+          - {id: "graph-v1.0-rbacapplication-list-roleassignments-3"}
+          - {id: "graph-v1.0-rbacapplication-list-roleassignments-4"}
+  - id: q09
+    question: "What does the CISA SCuBA baseline say about legacy authentication in Entra ID?"
+    expect:
+      - any:
+          - {id: "cisa-scuba_PowerShell_ScubaGear_baselines_aad.md_8"}
+          - {id: "cisa-scuba_PowerShell_ScubaGear_baselines_aad.md_9"}
+  - id: q10
+    question: "What is the Microsoft Graph endpoint for listing conditional access policies?"
+    expect:
+      - any:
+          - {id: "graph-v1.0-conditionalaccessroot-list-policies-0"}
+          - {id: "graph-v1.0-conditionalaccessroot-list-policies-1"}
+          - {id: "graph-v1.0-conditionalaccessroot-list-policies-2"}
+          - {id: "graph-v1.0-conditionalaccessroot-list-policies-3"}
+  - id: q11
+    question: "What does 3.8.3 require before media containing CUI is disposed of or reused?"
+    expect:
+      - any: [{source: "800-171", section: "3.8.3"}]
+  - id: q12
+    question: "What does control 3.14.1 require about system flaws?"
+    expect:
+      - any: [{source: "800-171", section: "3.14.1"}]
+  - id: q13
+    question: "How do 3.1.1 and 3.1.2 differ?"
+    expect:
+      - any: [{source: "800-171", section: "3.1.1"}]
+      - any: [{source: "800-171", section: "3.1.2"}]
+  - id: q14
+    question: "Compare 3.13.8 and 3.13.11: what does each protect?"
+    expect:
+      - any: [{source: "800-171", section: "3.13.8"}]
+      - any: [{source: "800-171", section: "3.13.11"}]
+  - id: q15
+    question: "Write a PowerShell command to list all Entra ID users with their last sign-in time."
+    expect:
+      - any:
+          - {id: "graph-v1.0-user-list-2"}
+          - {id: "graph-v1.0-user-list-15"}
+          - {id: "graph-beta-user-list-2"}
+          - {id: "graph-beta-user-list-8"}
+          - {id: "graph-beta-user-list-9"}
+          - {id: "graph-beta-user-list-20"}
+  - id: q16
+    question: "Give a KQL query for failed sign-ins in the last 24 hours in Sentinel."
+    expect:
+      - any:
+          - {id: "azmon_articles_azure-monitor_reference_queries_signinlogs.md_0"}
+          - {id: "azmon_articles_azure-monitor_reference_queries_signinlogs.md_1"}
