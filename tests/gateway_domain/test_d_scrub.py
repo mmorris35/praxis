@@ -115,3 +115,21 @@ def test_scrub_removes_only_non_source_chunks():
     assert set(client.cols["kb"].chunks) == set(kept)
     assert report["kb"]["before"] == 8 and report["kb"]["after"] == 3
     assert sum(report["kb"]["removed"].values()) == 5
+
+
+def test_retrieval_skips_a_deleted_chunk_without_text(configure, monkeypatch):
+    import gateway.rag as rag  # loaded first, so configure() reaches its config
+    configure("default")
+
+    class Ghosty:
+        def get(self, **kw):
+            return {"ids": [], "documents": [], "metadatas": []}
+
+        def query(self, query_texts, n_results):
+            return {"ids": [["gone", "kept"]], "documents": [[None, "real text"]],
+                    "metadatas": [[None, {"source": "s", "source_url": "https://example.org/k"}]],
+                    "distances": [[0.1, 0.2]]}
+
+    monkeypatch.setattr(rag, "_get_collection", lambda name=None: Ghosty())
+    monkeypatch.setattr(rag, "_rerank", lambda q, chunks, k: chunks[:k])
+    assert [c["id"] for c in rag.retrieve("anything")] == ["kept"]

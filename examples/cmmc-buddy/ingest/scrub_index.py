@@ -20,6 +20,7 @@ re-run the ingest scripts to give them a source_url.
 import argparse
 import sys
 from collections import Counter
+from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -54,6 +55,26 @@ def why_removed(chunk_id: str, meta: dict) -> str:
     return ""
 
 
+@contextmanager
+def _hnsw_synced_per_write(client, name):
+    """The collection, set to persist its vector index on every write; restored after.
+
+    With Chroma's default sync_threshold (1000), fewer deletes than that stay
+    in memory only: the next process still finds the deleted vectors and
+    query() returns their ids with no document. The setting takes effect on a
+    collection fetched after the change, so the collection is fetched again."""
+    hnsw = (getattr(client.get_collection(name), "configuration_json", None) or {}).get("hnsw")
+    if not hnsw:
+        yield client.get_collection(name)
+        return
+    client.get_collection(name).modify(configuration={"hnsw": {"sync_threshold": 2, "batch_size": 2}})
+    try:
+        yield client.get_collection(name)
+    finally:
+        client.get_collection(name).modify(configuration={"hnsw": {
+            "sync_threshold": hnsw.get("sync_threshold", 1000), "batch_size": hnsw.get("batch_size", 100)}})
+
+
 def scrub(client, dry_run: bool = False, page: int = 5000) -> dict:
     """Delete non-source chunks from every collection. Returns
     {collection: {"before": n, "after": n, "removed": Counter((source, reason) -> n)}}."""
@@ -71,8 +92,9 @@ def scrub(client, dry_run: bool = False, page: int = 5000) -> dict:
                     doomed.append(chunk_id)
                     removed[((meta or {}).get("source", ""), reason)] += 1
         if doomed and not dry_run:
-            for i in range(0, len(doomed), page):
-                collection.delete(ids=doomed[i:i + page])
+            with _hnsw_synced_per_write(client, name) as writable:
+                for i in range(0, len(doomed), page):
+                    writable.delete(ids=doomed[i:i + page])
         report[name] = {"before": before, "after": before - (0 if dry_run else len(doomed)),
                         "removed": removed}
     return report

@@ -205,6 +205,8 @@ def retrieve(query: str, top_k: int = None, expand: bool = False) -> list[dict]:
         results = col.query(query_texts=[query], n_results=ann_k)
         for i in range(len(results["ids"][0])):
             chunk_id = results["ids"][0][i]
+            if results["documents"][0][i] is None:
+                continue  # a deleted chunk the vector index still returns: no text, no passage
             if is_wiki_chunk(chunk_id, results["metadatas"][0][i]):
                 continue
             distance = results["distances"][0][i] if results.get("distances") else 999
