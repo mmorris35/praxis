@@ -105,7 +105,9 @@ praxis wiki generate \
 **Pipeline:**
 1. Extract chunks from ChromaDB
 2. Cluster by concept (control_id, title)
-3. Generate markdown pages via LLM distillation
+3. Generate markdown pages via LLM distillation (the gateway's `llm` section in
+   `core/config/gateway.yaml`: same provider and model as answers, so a local
+   `openai_compat` model keeps the wiki offline too)
 4. Inject wikilinks across related concepts
 5. Build knowledge graph (graph.json, link-map.json)
 6. Upsert wiki pages back into ChromaDB for retrieval

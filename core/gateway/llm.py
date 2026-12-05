@@ -92,30 +92,38 @@ def _make_client(provider: str, cfg: dict):
     return AsyncOpenAI(api_key=key, base_url=cfg.get("base_url"))
 
 
-async def chat(question: str, context: str) -> str:
+async def complete(user: str, system: str = None, max_tokens: int = None) -> str:
+    """One request to the configured provider (llm.provider); returns the reply text.
+    Every model call in Praxis -- answers and wiki pages -- goes through here."""
     cfg = _load_config()["llm"]
     provider = check_config(cfg)
-    system_prompt = get_domain()["system_prompt"]
-    message = user_message(question, context)
     client = _make_client(provider, cfg)
+    max_tokens = max_tokens or cfg["max_tokens"]
 
     if provider == "anthropic":
+        kwargs = {}
+        if system:
+            kwargs["system"] = system
         resp = await client.messages.create(
             model=cfg["model"],
-            max_tokens=cfg["max_tokens"],
+            max_tokens=max_tokens,
             temperature=cfg["temperature"],
-            system=system_prompt,
-            messages=[{"role": "user", "content": message}],
+            messages=[{"role": "user", "content": user}],
+            **kwargs,
         )
         return resp.content[0].text
 
+    messages = [{"role": "system", "content": system}] if system else []
+    messages.append({"role": "user", "content": user})
     resp = await client.chat.completions.create(
         model=cfg["model"],
-        max_tokens=cfg["max_tokens"],
+        max_tokens=max_tokens,
         temperature=cfg["temperature"],
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": message},
-        ],
+        messages=messages,
     )
     return resp.choices[0].message.content
+
+
+async def chat(question: str, context: str) -> str:
+    """Answer a question from context, with the domain's system prompt."""
+    return await complete(user_message(question, context), system=get_domain()["system_prompt"])
