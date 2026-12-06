@@ -255,6 +255,14 @@ MUTANTS = [
         "twins": ["test_i2_rev3_chunk_is_labeled_rev3_with_its_own_id",
                   "test_i2_rev2_question_never_pins_rev3"],
     },
+    {
+        "id": "M26",
+        "what": "I2/R1: Rev 2 is ingested into cmmc-guidelines, which ingest_full rebuilds",
+        "file": "examples/cmmc-buddy/README.md",
+        "old": "praxis ingest pdf NIST.SP.800-171r2.pdf --collection nist-800-171r2 ",
+        "new": "praxis ingest pdf NIST.SP.800-171r2.pdf --collection cmmc-guidelines ",
+        "twins": ["test_i2_r1_ingest_full_rebuild_keeps_rev2"],
+    },
 ]
 
 IGNORE = shutil.ignore_patterns(".git", ".venv", "venv", "__pycache__", ".pytest_cache", "logs")

@@ -18,16 +18,18 @@ All data sourced from official NIST OSCAL repositories.
 ### NIST SP 800-171 Rev 2 (what CMMC Level 2 assesses)
 CMMC Level 2 assesses against NIST SP 800-171 **Rev 2**, whose numbering and
 wording differ from Rev 3. Rev 2 and its assessment procedures (SP 800-171A)
-are loaded from NIST's PDFs into `cmmc-guidelines` with `praxis ingest pdf
---domain cmmc`, one chunk per requirement with `control_id` = the Rev 2 id
-(`3.1.1`). Run it **after** `ingest_full`, which deletes and rebuilds
-`cmmc-guidelines`:
+are loaded from NIST's PDFs with `praxis ingest pdf --domain cmmc` into their
+own collection, `nist-800-171r2`, one chunk per requirement with `control_id` =
+the Rev 2 id (`3.1.1`). `ingest_full` deletes and rebuilds `cmmc-guidelines`
+only, so it never drops Rev 2. `config/gateway.yaml` searches the collection
+(`rag.extra_collections`), and the cmmc exact-ID rule applies to it (its name
+contains `nist`):
 
 ```bash
-praxis ingest pdf NIST.SP.800-171r2.pdf --collection cmmc-guidelines --domain cmmc \
+praxis ingest pdf NIST.SP.800-171r2.pdf --collection nist-800-171r2 --domain cmmc \
   --label "800-171 Rev 2" \
   --source-url https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-171r2.pdf
-praxis ingest pdf NIST.SP.800-171a.pdf --collection cmmc-guidelines --domain cmmc \
+praxis ingest pdf NIST.SP.800-171a.pdf --collection nist-800-171r2 --domain cmmc \
   --label "800-171A" \
   --source-url https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-171a.pdf
 ```
@@ -79,7 +81,7 @@ export CMMC_EXPERT_KEY="a-long-random-key"   # enables refinements for review
 
 # Ingest data (requires Ollama with nomic-embed-text)
 python -m ingest.ingest_full
-# then NIST SP 800-171 Rev 2 and 800-171A from NIST's PDFs (see above)
+# NIST SP 800-171 Rev 2 and 800-171A from NIST's PDFs, into nist-800-171r2 (see above)
 
 # Run
 uvicorn gateway.main:app --host 0.0.0.0 --port 8081
