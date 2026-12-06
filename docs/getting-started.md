@@ -4,7 +4,6 @@
 
 - Python 3.10+
 - Ollama with `nomic-embed-text` model (for embeddings)
-- Nellie-RS server (for AMP refinements)
 - Claude or OpenAI API key
 
 ## Installation
@@ -25,7 +24,7 @@ cd examples/cmmc-buddy
 # Configure
 export ANTHROPIC_API_KEY="your-key"
 export OLLAMA_URL="http://localhost:11434"  # or your Ollama server
-export NELLIE_URL="http://localhost:8765"   # or your Nellie server
+export CMMC_EXPERT_KEY="a-long-random-key"  # enables /api/correct (refinements for review)
 
 # Ingest data
 PYTHONPATH=../.. python ingest/ingest_full.py
@@ -65,8 +64,8 @@ uvicorn core.gateway.main:app --port 8081
    - Run gateway
 
 6. **Enable refinements**
-   - Configure Nellie connection
-   - Refinements are recorded for review; they never reach a prompt or the index
+   - Set the env var named by your profile's `expert_key_env`; without it `/api/correct` is refused
+   - Refinements go to the local review file (`review.path`); they never reach a prompt or the index
 
 ## Connect a Coding Agent
 

@@ -31,7 +31,7 @@ Structured ingestion of official documentation. Use OSCAL JSON, not PDFs. One co
 Your org's own documents (policies, runbooks, procedures), ingested like any other source: each chunk records the file or URL it came from. Not required.
 
 ### Layer 3: Refinements
-AMP (Agent Memory Protocol) integration via [Nellie](https://github.com/mmorris35/nellie). When an answer is wrong, an expert submits a refinement; it is recorded for a person to review. A refinement never reaches a prompt or the index: a reviewed fix goes into the source documents, which are re-ingested. Nellie is optional.
+When an answer is wrong, an expert submits a refinement; it is appended to a local review file for a person to review. A refinement is never sent anywhere and never reaches a prompt or the index: a reviewed fix goes into the source documents, which are re-ingested.
 
 ### What reaches the model
 
@@ -56,7 +56,7 @@ flowchart LR
     C --> L["LLM"]
     L --> A["💬 Answer"]
     A --> U{"User"}
-    U -.->|Refinement, for review| N[("Nellie")]
+    U -.->|Refinement, for review| F[("Local review file")]
 ```
 
 ## Wiki Mode
@@ -199,9 +199,13 @@ pages are model output: they stay on disk and never enter the retrieval index.
 
 ## Refinements
 
-A refinement sent to `/api/correct` is recorded on the AMP server for a person
-to review, with the question and the expert's text (never the model's answer).
-It is never recalled into a prompt and never indexed. A reviewed fix belongs in
+A refinement sent to `/api/correct` is appended as one JSON line to a local
+review file (`review.path` in `gateway.yaml`, default
+`core/data/refinements-for-review.jsonl`) with fixed fields only: `id`, `time`,
+`domain`, `question`, `refinement`. Caller-sent tags or the model's answer are
+ignored. Nothing is sent to any server. `/api/correct` is refused (503) unless
+the env var named by the profile's `expert_key_env` holds a key, and a wrong key
+gets 403. A refinement is never recalled into a prompt and never indexed. A reviewed fix belongs in
 the source documents; re-ingest them and the passage, with its source, is what
 the model sees.
 
@@ -270,9 +274,7 @@ A profile that sets `system_prompt` or `context_header` is refused at startup.
 |-------|----------|
 | `name` | name returned by `/api/health` |
 | `refusal_message` | error text for blocked input; empty means no topic gate |
-| `refinement_tags` | default tags on `/api/correct` |
-| `expert_key_env` | env var holding the refinement key |
-| `amp_agent`, `amp_tags`, `amp_title_prefix` | AMP agent name, lesson tags and lesson title prefix |
+| `expert_key_env` | env var holding the key `/api/correct` requires (no key: refinements are refused) |
 | `exact_id` | list of exact-ID rules (below); `[]` means semantic search only |
 
 An `exact_id` rule finds references in the question and fetches those chunks
@@ -295,7 +297,7 @@ Two profiles ship:
 - `default`: no topic gate. Its exact-ID rule looks up dotted control numbers
   (`3.13.11`) and family-number ids (`AU-6`) by `control_id` metadata in every
   collection.
-- `cmmc`: CMMC-Buddy's refusal text, tags, key env and exact-ID rule (control
+- `cmmc`: CMMC-Buddy's refusal text, key env and exact-ID rule (control
   numbers by `control_id` metadata, so a lookup only pins a catalog control).
 
 Retrieval has a regression set, `tests/retrieval/cases.yaml`. To measure hit@k
@@ -352,7 +354,6 @@ small-model tokenizers, so set `tokenize_url` for small windows.
 | Vector DB | ChromaDB |
 | RAG | Hybrid search (exact ID + semantic) |
 | LLM | Claude, GPT, or local models |
-| Memory | [Nellie](https://github.com/mmorris35/nellie) (AMP implementation) |
 | MCP | FastMCP (stdio + streamable-HTTP) |
 
 ## Live Demos

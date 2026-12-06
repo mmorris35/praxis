@@ -1,1 +1,1 @@
-# amp-gateway package
+# Praxis gateway package

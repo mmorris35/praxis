@@ -42,12 +42,13 @@ MUTANTS = [
     },
     {
         "id": "M3",
-        "what": "G3: the core gateway injects AMP lessons into the prompt again",
+        "what": "G3: the core gateway feeds recorded refinements into the prompt",
         "file": "core/gateway/main.py",
         "old": "        context, chunks = build_context(req.message, chunks)\n",
         "new": ("        context, chunks = build_context(req.message, chunks)\n"
-                "        import gateway.amp as _amp\n"
-                "        context = str(_amp._invoke('search_lessons', {'query': req.message}) or '') + context\n"),
+                "        import pathlib as _pl\n"
+                "        _p = _pl.Path(review_path())\n"
+                "        context = (_p.read_text() if _p.exists() else '') + context\n"),
         "twins": ["test_g3_core_prompt_has_no_lesson_refinement_or_wiki"],
     },
     {
@@ -116,12 +117,13 @@ MUTANTS = [
     },
     {
         "id": "M11",
-        "what": "G3: the jmo example injects AMP lessons into the prompt again",
+        "what": "G3: the jmo example feeds recorded refinements into the prompt",
         "file": "examples/jmo/gateway/main.py",
         "old": "        context = format_context(chunks)\n        sources = extract_sources(chunks)\n",
         "new": ("        context = format_context(chunks)\n"
-                "        import gateway.amp as _amp\n"
-                "        context = str(_amp._invoke('search_lessons', {'query': req.message}) or '') + context\n"
+                "        import pathlib as _pl\n"
+                "        _p = _pl.Path(review_path())\n"
+                "        context = (_p.read_text() if _p.exists() else '') + context\n"
                 "        sources = extract_sources(chunks)\n"),
         "twins": ["test_g3_jmo_prompt_has_no_lesson_or_refinement"],
     },
@@ -173,6 +175,42 @@ MUTANTS = [
         "old": '            if is_wiki_chunk(chunk_id, results["metadatas"][0][i]):\n',
         "new": "            if False:\n",
         "twins": ["test_g3_core_prompt_has_no_lesson_refinement_or_wiki"],
+    },
+    {
+        "id": "M18",
+        "what": "R1: /api/correct sends the refinement to a memory server again (core)",
+        "file": "core/gateway/main.py",
+        "old": '        record_id = review.record(review_path(), get_domain()["name"], req.question, req.refinement)\n',
+        "new": ('        record_id = review.record(review_path(), get_domain()["name"], req.question, req.refinement)\n'
+                "        try:\n"
+                "            import requests as _rq\n"
+                "            _rq.post(\"http://127.0.0.1:8765/mcp/invoke\", timeout=2,\n"
+                "                     json={\"name\": \"add_lesson\", \"arguments\": {\"content\": req.refinement}})\n"
+                "        except Exception:\n"
+                "            pass\n"),
+        "twins": ["test_r1_core_refinement_is_local_only"],
+    },
+    {
+        "id": "M19",
+        "what": "R1: /api/correct sends the refinement to a memory server again (jmo)",
+        "file": "examples/jmo/gateway/main.py",
+        "old": '        record_id = review.record(review_path(), "JMO", req.question, req.refinement)\n',
+        "new": ('        record_id = review.record(review_path(), "JMO", req.question, req.refinement)\n'
+                "        try:\n"
+                "            import requests as _rq\n"
+                "            _rq.post(\"http://127.0.0.1:8765/mcp/invoke\", timeout=2,\n"
+                "                     json={\"name\": \"add_lesson\", \"arguments\": {\"content\": req.refinement}})\n"
+                "        except Exception:\n"
+                "            pass\n"),
+        "twins": ["test_r1_jmo_refinement_is_local_only"],
+    },
+    {
+        "id": "M20",
+        "what": "R1: /api/correct is open again when no expert key is configured",
+        "file": "core/gateway/main.py",
+        "old": "    if not EXPERT_KEY:\n",
+        "new": "    if False:\n",
+        "twins": ["test_r1_core_refuses_without_the_key"],
     },
 ]
 

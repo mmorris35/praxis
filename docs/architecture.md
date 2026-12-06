@@ -5,7 +5,7 @@
 Praxis is a framework for building domain-specific expert systems that combine:
 1. Structured knowledge (RAG)
 2. Your organization's own documents, ingested as sources
-3. Refinements recorded for review (AMP)
+3. Refinements recorded in a local file for review
 
 The prompt sent to the model is exactly three things: one fixed instruction
 (`core/config/instruction.txt`, the same for every domain), the retrieved
@@ -46,7 +46,7 @@ not go into the index.
 (Microsoft Graph, Azure, Exchange, SharePoint PnP, CISA ScubaGear), each chunk
 pinned to the repository commit it came from.
 
-### Layer 3: Refinement (AMP)
+### Layer 3: Refinement
 
 **Purpose**: Catch wrong answers and fix their cause.
 
@@ -54,7 +54,7 @@ pinned to the repository commit it came from.
 1. User asks a question
 2. System retrieves passages and generates a response that cites them
 3. If the response is wrong, an expert submits a refinement
-4. The refinement (question and the expert's text, never the model's answer) is recorded in Nellie for a person to review
+4. The refinement (question and the expert's text, never the model's answer) is appended to a local review file; nothing is sent to any server. Without an expert key configured, refinements are refused
 5. A reviewed fix goes into the source documents, which are re-ingested
 
 A refinement is never recalled into a prompt and never indexed.
@@ -86,12 +86,11 @@ Query → Hybrid Search → Context Assembly → LLM → Response
 - Metadata filtering
 - Good enough for most use cases
 
-### AMP (Agent Memory Protocol)
+### Refinement review file
 
-Integration with Nellie-RS for:
-- `learn(question, refinement)` — record a refinement for review
-
-There is no recall: nothing reads refinements back into a prompt.
+`core/gateway/review.py` appends each refinement as one JSON line (fixed fields:
+`id`, `time`, `domain`, `question`, `refinement`) to `review.path`. There is no
+memory server and no recall: nothing reads refinements back into a prompt.
 
 ### LLM Layer
 
@@ -141,7 +140,7 @@ cannot set prompt text.
                             │
                             ▼
 ┌─────────────────────────────────────────────────────────────┐
-│                      AMP LEARN                              │
+│                   LOCAL REVIEW FILE                         │
 │        (Record refinement for review; never recalled)       │
 └─────────────────────────────────────────────────────────────┘
 ```

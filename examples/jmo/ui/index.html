@@ -192,7 +192,7 @@ function showCorrectionForm(botDiv, btn) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question: lastQuestion,
-          correction: correction,
+          refinement: correction,
           key: keyInput.value,
         }),
       });

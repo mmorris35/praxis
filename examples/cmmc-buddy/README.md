@@ -33,7 +33,8 @@ python ingest/scrub_index.py --chroma data/chroma
 ```
 
 ### Refinements (Layer 3)
-Enabled via AMP/Nellie integration. Refinements are recorded for review; they
+Set `$CMMC_EXPERT_KEY` to enable `/api/correct`. Refinements are appended to a
+local review file for a person to review; they are never sent anywhere and
 never reach a prompt or the index.
 
 ## Quick Start
@@ -52,7 +53,7 @@ cp config/gateway.yaml.template config/gateway.yaml
 
 # Set environment variables
 export ANTHROPIC_API_KEY="your-key"
-export NELLIE_URL="http://your-nellie-server:8765"
+export CMMC_EXPERT_KEY="a-long-random-key"   # enables refinements for review
 
 # Ingest data (requires Ollama with nomic-embed-text)
 python -m ingest.ingest_full
@@ -98,14 +99,13 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 ### Official NIST OSCAL
 - https://github.com/usnistgov/oscal-content
-- NIST SP 800-53, 800-171, CSF
+- NIST SP 800-53, 800-171, CSF. The copies in `data/structured` are identical to
+  that repository at commit `bc8a528`; each chunk's `source_url` names the
+  published file there and `source_copy` names the copy in this repository.
 
 ### FedRAMP
-- https://github.com/GSA/fedramp-automation
-
-### CMMC Assessment Mapping
-- Proprietary expert mapping (Layer 2)
-- Based on real assessment experience
+- `fedramp-high.json` came from GSA/fedramp-automation, which no longer resolves;
+  its chunks record the copy in this repository as their source.
 
 ## Architecture
 

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Full ingest of the OSCAL catalogs in data/structured (one chunk per control).
-Every chunk records the catalog file it came from (source_url)."""
+
+Every chunk records where its text was published (source_url) and the copy in
+this repository it was read from (source_copy)."""
 import json
 import re
 import sys
@@ -22,6 +24,24 @@ SOURCES = {
 
 from core.gateway.rag import LocalEmbeddingFunction
 from core.ingest.guard import add_chunks, file_source_url
+
+# Where NIST publishes each catalog: usnistgov/oscal-content at the commit whose
+# file is identical (JSON-equal) to the copy in data/structured. FedRAMP's
+# publisher repository (GSA/fedramp-automation) no longer resolves, so FedRAMP
+# chunks record the repository copy as their source_url.
+NIST_OSCAL = ("https://github.com/usnistgov/oscal-content/blob/"
+              "bc8a528770033611df899b3d52703fb3dc91a20d/nist.gov")
+PUBLISHED = {
+    "800-53-rev5.json": f"{NIST_OSCAL}/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+    "800-171-rev3.json": f"{NIST_OSCAL}/SP800-171/rev3/json/NIST_SP800-171_rev3_catalog.json",
+    "csf-2.0.json": f"{NIST_OSCAL}/CSF/v2.0/json/NIST_CSF_v2.0_catalog.json",
+}
+
+
+def provenance(filename, filepath) -> dict:
+    """source_url: the published catalog; source_copy: the copy read here."""
+    copy = file_source_url(filepath)
+    return {"source_url": PUBLISHED.get(filename, copy), "source_copy": copy}
 
 class LocalEmbedding:
     def __init__(self):
@@ -68,6 +88,7 @@ def extract_controls(data, source_info):
                 "text": text,
                 "source": source_info["short"],
                 "source_url": source_info["source_url"],
+                "source_copy": source_info["source_copy"],
                 "control_id": trad_id,
                 "control_title": title,
                 "family": family_id,
@@ -93,7 +114,7 @@ def main():
         print(f"Processing: {source_info['name']}")
         with open(filepath) as f:
             data = json.load(f)
-        chunks = extract_controls(data, {**source_info, "source_url": file_source_url(filepath)})
+        chunks = extract_controls(data, {**source_info, **provenance(filename, filepath)})
         print(f"  {len(chunks)} controls")
         all_chunks.extend(chunks)
     
@@ -118,6 +139,7 @@ def main():
             metadatas=[{
                 "source": c["source"],
                 "source_url": c["source_url"],
+                "source_copy": c["source_copy"],
                 "section": c["control_id"],
                 "control_id": c["control_id"],
                 "control_title": c["control_title"],

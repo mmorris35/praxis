@@ -3,11 +3,7 @@
 # `domain: cmmc` in core/config/gateway.yaml.
 name: "CMMC-Buddy"
 refusal_message: "I can only answer CMMC and cybersecurity compliance questions. Please rephrase your question."
-refinement_tags: ["refinement", "cmmc"]
 expert_key_env: "CMMC_EXPERT_KEY"
-amp_agent: "cmmc-buddy"
-amp_tags: ["refinement", "cmmc", "800-171"]
-amp_title_prefix: "CMMC refinement: "
 # An exact-ID rule applies to collections whose name contains any
 # collection_match entry ("@primary" = the rag.collection in gateway.yaml,
 # "@all" = every collection). Each reference that ref_patterns find in the

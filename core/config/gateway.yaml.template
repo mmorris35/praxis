@@ -37,7 +37,9 @@ server:
   host: 0.0.0.0
   port: 8081
 
-# AMP/Nellie configuration. AMP is on only when nellie_url is set; remove it
-# (or leave it empty) to turn AMP off.
-amp:
-  nellie_url: http://localhost:8765
+# Refinements sent to /api/correct are appended to this local file (JSON
+# lines) for a person to review; they are never sent anywhere. Relative to
+# core/. /api/correct is refused unless the env var named by the profile's
+# expert_key_env holds a key.
+review:
+  path: data/refinements-for-review.jsonl

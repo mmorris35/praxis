@@ -20,11 +20,7 @@ INSTRUCTION_FILE = CONFIG_DIR / "instruction.txt"
 FIELDS = (
     "name",              # health-check name
     "refusal_message",   # error text for blocked input; empty = no topic gate
-    "refinement_tags",   # default tags on /api/correct
-    "expert_key_env",    # env var holding the refinement key
-    "amp_agent",         # AMP agent name
-    "amp_tags",          # AMP lesson tags when none are given
-    "amp_title_prefix",  # AMP lesson title prefix
+    "expert_key_env",    # env var holding the key /api/correct requires
     "exact_id",          # list of exact-ID rules, see _check_exact_id
 )
 # Prompt text a profile may not set: the prompt is the one instruction, the

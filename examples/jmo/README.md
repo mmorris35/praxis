@@ -26,8 +26,9 @@ The "what underwriters actually check" mappings:
 - Income calculation methods by employment type
 
 ### Layer 3 (Refinement) — Ready
-AMP/Nellie integration enabled. Refinements are recorded for review; they never
-reach a prompt or the index. The prompt is the shared Praxis instruction
+Set `$JMO_EXPERT_KEY` to enable `/api/correct`. Refinements are appended to a
+local review file (`data/refinements-for-review.jsonl`) for a person to review;
+they are never sent anywhere and never reach a prompt or the index. The prompt is the shared Praxis instruction
 (`core/config/instruction.txt`), the passages (each with its PDF URL and page)
 and the question.
 
@@ -61,7 +62,7 @@ uvicorn gateway.main:app --port 8081
 Same three-layer Praxis pattern as CMMC-Buddy:
 - **Layer 1**: PDF guidelines → section-based chunks → ChromaDB
 - **Layer 2**: Expert translation (needed)
-- **Layer 3**: AMP refinements (ready)
+- **Layer 3**: refinements recorded for review (ready)
 
 ## License
 
