@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Mutation check for the domain-profile / provider / context-budget / retrieval
-twins, the suggestion-scrub guards G1-G4 and PDF ingest (I1).
+twins, the suggestion-scrub guards G1-G4, PDF ingest (I1) and the 800-171
+Rev 3 label (I2).
 
 For each mutant: copy the repo to a temp dir, apply the mutant there, run the
 whole test suite, and require that every named twin FAILS. The working tree is
@@ -244,6 +245,23 @@ MUTANTS = [
         "old": "requirement_id: '^(\\d+\\.\\d+\\.\\d+) '\n",
         "new": "requirement_id: '^(\\d+\\.\\d+\\.\\d+\\S*)'\n",
         "twins": ["test_i1_r2_lookup_returns_r2_and_171a_chunks"],
+    },
+    {
+        "id": "M25",
+        "what": "I2: Rev 3 is relabeled back to 800-171 with Rev 2-style ids (3.1.1)",
+        "file": "examples/cmmc-buddy/ingest/ingest_full.py",
+        "old": '"short": "800-171 Rev 3", "ids": "published"}',
+        "new": '"short": "800-171"}',
+        "twins": ["test_i2_rev3_chunk_is_labeled_rev3_with_its_own_id",
+                  "test_i2_rev2_question_never_pins_rev3"],
+    },
+    {
+        "id": "M26",
+        "what": "I2/R1: Rev 2 is ingested into cmmc-guidelines, which ingest_full rebuilds",
+        "file": "examples/cmmc-buddy/README.md",
+        "old": "praxis ingest pdf NIST.SP.800-171r2.pdf --collection nist-800-171r2 ",
+        "new": "praxis ingest pdf NIST.SP.800-171r2.pdf --collection cmmc-guidelines ",
+        "twins": ["test_i2_r1_ingest_full_rebuild_keeps_rev2"],
     },
 ]
 

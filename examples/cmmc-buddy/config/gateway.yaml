@@ -2,6 +2,8 @@ domain: cmmc
 
 rag:
   collection: cmmc-guidelines
+  # NIST SP 800-171 Rev 2 + 800-171A (PDF ingest); ingest_full never rebuilds it
+  extra_collections: [nist-800-171r2]
   top_k: 12
   chroma_path: ./data/chroma
 
