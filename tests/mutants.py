@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Mutation check for the domain-profile / provider / context-budget / retrieval
-twins and the suggestion-scrub guards G1-G4.
+twins, the suggestion-scrub guards G1-G4 and PDF ingest (I1).
 
 For each mutant: copy the repo to a temp dir, apply the mutant there, run the
 whole test suite, and require that every named twin FAILS. The working tree is
@@ -211,6 +211,39 @@ MUTANTS = [
         "old": "    if not EXPERT_KEY:\n",
         "new": "    if False:\n",
         "twins": ["test_r1_core_refuses_without_the_key"],
+    },
+    {
+        "id": "M21",
+        "what": "PDF ingest: a requirement chunk ends at the page break again",
+        "file": "core/ingest/pdf.py",
+        "old": "            if current is not None:\n",
+        "new": "            if current is not None and page == current[1]:\n",
+        "twins": ["test_i1_requirement_split_across_page_break_is_one_chunk"],
+    },
+    {
+        "id": "M22",
+        "what": "PDF ingest: requirement chunks lose their control_id",
+        "file": "core/ingest/pdf.py",
+        "old": '            meta["control_id"] = c["control_id"]\n',
+        "new": "            pass\n",
+        "twins": ["test_i1_requirement_split_across_page_break_is_one_chunk",
+                  "test_i1_r2_lookup_returns_r2_and_171a_chunks"],
+    },
+    {
+        "id": "M23",
+        "what": "R1: requirement chunking ignores the declared regions",
+        "file": "core/ingest/pdf.py",
+        "old": "        if inside:\n",
+        "new": "        if rx is not None:\n",
+        "twins": ["test_i1_r1_appendix_table_stays_a_page_chunk"],
+    },
+    {
+        "id": "M24",
+        "what": "R2: objective ids (3.1.1[a]) become control_ids",
+        "file": "core/config/domains/cmmc.yaml",
+        "old": "requirement_id: '^(\\d+\\.\\d+\\.\\d+) '\n",
+        "new": "requirement_id: '^(\\d+\\.\\d+\\.\\d+\\S*)'\n",
+        "twins": ["test_i1_r2_lookup_returns_r2_and_171a_chunks"],
     },
 ]
 

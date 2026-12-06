@@ -23,6 +23,8 @@ FIELDS = (
     "expert_key_env",    # env var holding the key /api/correct requires
     "exact_id",          # list of exact-ID rules, see _check_exact_id
 )
+# Optional: chunking, requirement_id, regions (how `praxis ingest pdf` chunks
+# a document), see check_chunking.
 # Prompt text a profile may not set: the prompt is the one instruction, the
 # passages and the question, the same for every domain.
 PROMPT_FIELDS = ("system_prompt", "context_header")
@@ -54,6 +56,7 @@ def load_domain(domain_id: str) -> dict:
         raise ValueError(f"domain {domain_id!r}: profile sets {', '.join(prompt_text)}; a profile carries "
                          f"no prompt text (every domain uses {INSTRUCTION_FILE.name})")
     profile["exact_id"] = _check_exact_id(domain_id, profile["exact_id"] or [])
+    profile["chunking"] = check_chunking(domain_id, profile)
     return profile
 
 
@@ -93,6 +96,59 @@ def _check_exact_id(domain_id: str, rules: list) -> list[dict]:
             raise ValueError(f"{where} needs id_pattern or metadata_field")
         checked.append({**rule, "collection_match": list(matches), "ref_regexes": compiled})
     return checked
+
+
+def check_chunking(domain_id: str, profile: dict) -> dict | None:
+    """Validate the profile's PDF chunking data; None means page chunks only.
+
+    chunking: "page" (default) or "requirement". With "requirement":
+    requirement_id: ONE regex matched against each line; its first group (else
+        the whole match, stripped) is the chunk's control_id;
+    regions: where requirement chunking applies, per document:
+        document: the PDF's sha256 (source_sha256) or its file name;
+        start, end: heading regexes; the region starts at the first line
+            matching start and ends before the next line matching end; or
+        pages: [first, last], whole pages, numbered from 1.
+    Outside every region a chunk is one page, with no control_id.
+    """
+    where = f"domain {domain_id!r}: chunking"
+    mode = profile.get("chunking") or "page"
+    if mode == "page":
+        extra = [k for k in ("requirement_id", "regions") if k in profile]
+        if extra:
+            raise ValueError(f"{where}: {', '.join(extra)} set but chunking is not 'requirement'")
+        return None
+    if mode != "requirement":
+        raise ValueError(f"{where} must be 'page' or 'requirement', not {mode!r}")
+    try:
+        rx = re.compile(profile.get("requirement_id") or "")
+    except re.error as e:
+        raise ValueError(f"{where}: bad requirement_id regex: {e}") from None
+    if not rx.pattern or rx.groups > 1:
+        raise ValueError(f"{where} needs requirement_id, a regex with at most one group")
+    regions = profile.get("regions")
+    if not regions or not isinstance(regions, list):
+        raise ValueError(f"{where} needs regions (a list): requirement chunking applies only inside them")
+    checked = []
+    for n, region in enumerate(regions, 1):
+        at = f"{where} region {n}"
+        if not isinstance(region, dict) or not region.get("document"):
+            raise ValueError(f"{at} needs document (the PDF's sha256 or file name)")
+        if "pages" in region:
+            pages = region["pages"]
+            if (not isinstance(pages, list) or len(pages) != 2 or not all(isinstance(p, int) for p in pages)
+                    or not 1 <= pages[0] <= pages[1]):
+                raise ValueError(f"{at}: pages must be [first, last], 1 <= first <= last")
+            checked.append({**region, "document": str(region["document"])})
+            continue
+        if not region.get("start") or not region.get("end"):
+            raise ValueError(f"{at} needs start and end headings, or pages")
+        try:
+            start_rx, end_rx = re.compile(region["start"]), re.compile(region["end"])
+        except re.error as e:
+            raise ValueError(f"{at}: bad heading regex: {e}") from None
+        checked.append({**region, "document": str(region["document"]), "start_rx": start_rx, "end_rx": end_rx})
+    return {"mode": mode, "requirement_rx": rx, "regions": checked}
 
 
 def get_domain() -> dict:

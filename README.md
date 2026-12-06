@@ -209,6 +209,39 @@ gets 403. A refinement is never recalled into a prompt and never indexed. A revi
 the source documents; re-ingest them and the passage, with its source, is what
 the model sees.
 
+## Loading a document
+
+`praxis ingest pdf` loads one PDF into a collection. `--source-url`, the
+document's official URL, is required: every chunk records it with `#page=N`
+(the page the chunk starts on), plus `source_sha256`, the sha256 of the file.
+Page text is kept verbatim, line breaks included.
+
+```bash
+# NIST SP 800-171 Rev. 2 and its assessment procedures, SP 800-171A
+praxis ingest pdf NIST.SP.800-171r2.pdf --collection nist-800-171 --domain cmmc \
+  --label "NIST SP 800-171 Rev. 2" \
+  --source-url https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-171r2.pdf
+praxis ingest pdf NIST.SP.800-171a.pdf --collection nist-800-171 --domain cmmc \
+  --label "NIST SP 800-171A" \
+  --source-url https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-171a.pdf
+```
+
+How a document is chunked is profile data (`--domain`, default the `domain:`
+in `gateway.yaml`). By default a chunk is one page. A profile with
+`chunking: requirement` gives one `requirement_id` regex and, per document,
+the `regions` where it applies: the document is named by its sha256 (or file
+name) and the region by start and end heading regexes or `pages: [first, last]`.
+Inside a region a chunk runs from one requirement id to the next, across page
+breaks, and carries `control_id` = that id; running headers that fall inside
+stay as extracted. Outside every region, chunks are pages with no `control_id`.
+The `cmmc` profile declares Chapter Three of both documents above, so the r2
+Appendix D table, which repeats every id, stays page chunks, and 171A's
+objectives (`3.1.1[a]`) stay inside their requirement's chunk. The exact-ID
+lookup then finds `3.13.11` in both documents by `control_id`.
+
+Re-ingesting a file replaces its chunks. Add the collection to `rag.collection`
+or `rag.extra_collections` in `gateway.yaml` to search it.
+
 ## MCP Server
 
 **Expose your expert system as tools for Claude Code, VS Code, and other MCP-capable agents.**
@@ -276,6 +309,7 @@ A profile that sets `system_prompt` or `context_header` is refused at startup.
 | `refusal_message` | error text for blocked input; empty means no topic gate |
 | `expert_key_env` | env var holding the key `/api/correct` requires (no key: refinements are refused) |
 | `exact_id` | list of exact-ID rules (below); `[]` means semantic search only |
+| `chunking`, `requirement_id`, `regions` | optional: how `praxis ingest pdf` chunks a document (see [Loading a document](#loading-a-document)) |
 
 An `exact_id` rule finds references in the question and fetches those chunks
 before semantic search:
@@ -298,7 +332,8 @@ Two profiles ship:
   (`3.13.11`) and family-number ids (`AU-6`) by `control_id` metadata in every
   collection.
 - `cmmc`: CMMC-Buddy's refusal text, key env and exact-ID rule (control
-  numbers by `control_id` metadata, so a lookup only pins a catalog control).
+  numbers by `control_id` metadata, so a lookup only pins a catalog control),
+  and the requirement-chunking regions for NIST SP 800-171 Rev. 2 and 800-171A.
 
 Retrieval has a regression set, `tests/retrieval/cases.yaml`. To measure hit@k
 against an index (point it at a copy; Chroma can write on open):
