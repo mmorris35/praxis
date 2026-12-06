@@ -46,3 +46,6 @@ Thumbs.db
 # ChromaDB data is large - regenerate via ingest scripts
 examples/*/data/chroma/
 data/
+
+# Refinements submitted for review hold raw user text: never commit them
+refinements-for-review.jsonl
