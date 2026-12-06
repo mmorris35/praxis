@@ -3,6 +3,7 @@
 import click
 from core.wiki.cli import wiki
 from core.mcp.cli import mcp
+from core.ingest.cli import ingest
 
 
 @click.group()
@@ -14,6 +15,7 @@ def cli():
 
 cli.add_command(wiki)
 cli.add_command(mcp)
+cli.add_command(ingest)
 
 
 if __name__ == "__main__":

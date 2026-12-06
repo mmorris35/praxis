@@ -1,0 +1,18 @@
+{
+ "source": "NIST SP 800-171 Rev. 2, https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-171r2.pdf",
+ "note": "Short excerpts of three pages as extracted by pypdf (lines kept verbatim, some lines left out): the start of Chapter Three with 3.1.1 and 3.1.2, the start of Appendix A, and the Appendix D mapping table that repeats 3.1.1 and 3.1.2.",
+ "pages": [
+  {
+   "pdf_page": 23,
+   "text": "SP 800-171, REVISION 2                                                                                      PROTECTING CONTROLLED UNCLASSIFIED INFORMATION \n_________________________________________________________________________________________________ \nCHAPTER THREE   PAGE 10 \nThis publication is available free of charge from: https://doi.org/10.6028/NIST.SP.800-171r2  \n \n \n3.1   ACCESS CONTROL \nBasic Security Requirements \n3.1.1 Limit system access to authorized users, processes acting on behalf of authorized users, and \ndevices (including other systems). \nDISCUSSION \nAccess control policies (e.g., identity- or role-based policies, control matrices, and cryptography) \ncontrol access between active entities or subjects (i.e., users or processes acting on behalf of users) \nand passive entities or objects (e.g., devices, files, records, and domains) in systems. Access \nenforcement mechanisms can be employed at the application and service level to provide \nincreased information security. Other systems include systems internal and external to the \norganization. This requirement focuses on account management for systems and applications. The \ndefinition of and enforcement of access authorizations, other than those determined by account \ntype (e.g., privileged verses non-privileged) are addressed in requirement 3.1.2. \n3.1.2 Limit system access to the types of transactions and functions that authorized users are \npermitted to execute. "
+  },
+  {
+   "pdf_page": 57,
+   "text": "SP 800-171, REVISION 2                                                                                      PROTECTING CONTROLLED UNCLASSIFIED INFORMATION \n_________________________________________________________________________________________________ \nAPPENDIX A   PAGE 44 \nThis publication is available free of charge from: https://doi.org/10.6028/NIST.SP.800-171r2  \n \nAPPENDIX A \nREFERENCES \nLAWS, EXECUTIVE ORDERS, REGULATIONS, INSTRUCTIONS, STANDARDS, AND GUIDELINES30 \nLAWS AND EXECUTIVE ORDERS \n[ATOM54] Atomic Energy Act (P.L. 83-703), August 1954. \nhttps://www.govinfo.gov/app/details/STATUTE-68/STATUTE-68-Pg919  "
+  },
+  {
+   "pdf_page": 75,
+   "text": "SP 800-171, REVISION 2                                                                                      PROTECTING CONTROLLED UNCLASSIFIED INFORMATION \n_________________________________________________________________________________________________ \nAPPENDIX D   PAGE 62 \nThis publication is available free of charge from: https://doi.org/10.6028/NIST.SP.800-171r2  \n \nTABLE D-1:  MAPPING ACCESS CONTROL REQUIREMENTS TO CONTROLS \nSECURITY REQUIREMENTS NIST SP 800-53 Relevant Security Controls ISO/IEC 27001 Relevant Security Controls \n3.1   ACCESS CONTROL \nBasic Security Requirements \n3.1.1     Limit system access to \nauthorized users, processes \nacting on behalf of authorized \nusers, and devices (including \nother systems). \n3.1.2     Limit system access to the \ntypes of transactions and \nfunctions that authorized \nusers are permitted to \nexecute. \nAC-2 Account Management A.9.2.1 User registration and \nde-registration \nA.9.2.2 User access \nprovisioning \nA.9.2.3 Management of \nprivileged access \nrights \nA.9.2.5 Review of user \naccess rights \nA.9.2.6 Removal or \nadjustment of access \nrights "
+  }
+ ]
+}

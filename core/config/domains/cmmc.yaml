@@ -16,3 +16,22 @@ exact_id:
       - '\b(\d+\.\d+\.\d+)\b'
       - '(?i)\b([A-Z]{2}-\d+(?:\.\d+)?)\b'
     metadata_field: control_id
+# PDF ingest (`praxis ingest pdf --domain cmmc`). Inside a region declared for
+# a document, one chunk per requirement: from a line matching requirement_id to
+# the next, across page breaks, with control_id = the id (3.1.1, never an
+# objective such as 3.1.1[a], which stays inside its requirement's chunk).
+# Everywhere else a chunk is one page with no control_id, so the r2 Appendix D
+# mapping table, which repeats every id, never pins a second chunk.
+# A region names its document by sha256 (or file name) and is bounded by
+# heading regexes (start line in, end line out) or pages: [first, last].
+chunking: requirement
+requirement_id: '^(\d+\.\d+\.\d+) '
+regions:
+  # NIST SP 800-171 Rev. 2, NIST.SP.800-171r2.pdf: Chapter Three, the requirements
+  - document: 298bdbfcf6a4890a564b225c893230a0b32b2e69e3b98dd898aaeb1d544c5e12
+    start: '^3\.1\s+ACCESS CONTROL\s*$'
+    end: '^APPENDIX A\s*$'
+  # NIST SP 800-171A, NIST.SP.800-171a.pdf: Chapter Three, the assessment procedures
+  - document: 21bf3acc43f4284f723639b82eb71e3ce597fa3610f7e9dcf5e8484e22bc0f71
+    start: '^3\.1\s+ACCESS CONTROL\s*$'
+    end: '^APPENDIX A\s*$'
