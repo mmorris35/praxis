@@ -7,12 +7,16 @@ import time
 import chromadb
 from pathlib import Path
 
-sys.path.insert(0, str(Path.home() / "github" / "praxis"))
+PRAXIS = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(PRAXIS))
 from core.gateway.rag import LocalEmbeddingFunction
+from core.ingest.guard import add_chunks, clone_blob_base
 
+# Git clones of microsoftgraph/microsoft-graph-docs-contrib and
+# microsoftgraph/msgraph-sdk-powershell. Each chunk's source_url is the file's
+# URL in its repository at the clone's commit.
 GRAPH_DOCS = Path("/tmp/microsoft-graph-docs-contrib")
 PS_DOCS = Path("/tmp/msgraph-sdk-powershell")
-PRAXIS = Path.home() / "github" / "praxis"
 CHROMA_DIR = PRAXIS / "examples" / "cmmc-buddy" / "data" / "chroma"
 
 MAX_CHUNK = 2000
@@ -108,6 +112,7 @@ def chunk_markdown(content, max_size=MAX_CHUNK):
 
 
 def process_graph_api_docs(api_dir, version):
+    blob_base = clone_blob_base(GRAPH_DOCS)
     results = []
     md_files = sorted(api_dir.glob("*.md"))
     for f in md_files:
@@ -135,6 +140,7 @@ def process_graph_api_docs(api_dir, version):
                     "http_method": method,
                     "doc_type": "api-reference",
                     "filename": f.name,
+                    "source_url": f"{blob_base}/{f.relative_to(GRAPH_DOCS).as_posix()}",
                 }
             })
 
@@ -142,6 +148,7 @@ def process_graph_api_docs(api_dir, version):
 
 
 def process_powershell_docs(ps_src):
+    blob_base = clone_blob_base(PS_DOCS)
     results = []
     for f in sorted(ps_src.rglob("*.md")):
         if f.name.lower() in ("readme.md", "how-to.md"):
@@ -180,6 +187,7 @@ def process_powershell_docs(ps_src):
                     "http_method": "",
                     "doc_type": "powershell-cmdlet",
                     "filename": f.name,
+                    "source_url": f"{blob_base}/{f.relative_to(PS_DOCS).as_posix()}",
                 }
             })
 
@@ -216,6 +224,7 @@ def main():
     if concepts.exists():
         print("\nProcessing Graph concepts...")
         concept_chunks = []
+        blob_base = clone_blob_base(GRAPH_DOCS)
         for f in sorted(concepts.rglob("*.md")):
             try:
                 content = f.read_text(errors="replace")
@@ -237,6 +246,7 @@ def main():
                         "http_method": "",
                         "doc_type": "concept",
                         "filename": f.name,
+                        "source_url": f"{blob_base}/{f.relative_to(GRAPH_DOCS).as_posix()}",
                     }
                 })
         print("  %d chunks from concepts" % len(concept_chunks))
@@ -281,7 +291,8 @@ def main():
     print("\nIngesting %d chunks in batches of %d..." % (len(all_chunks), BATCH_SIZE))
     for i in range(0, len(all_chunks), BATCH_SIZE):
         batch = all_chunks[i:i+BATCH_SIZE]
-        collection.add(
+        add_chunks(
+            collection,
             ids=[c["id"] for c in batch],
             documents=[c["text"] for c in batch],
             metadatas=[c["metadata"] for c in batch],

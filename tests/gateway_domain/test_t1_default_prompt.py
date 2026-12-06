@@ -12,7 +12,8 @@ def test_t1_default_prompt_sent(configure, monkeypatch, provider, fake_cls):
     configure("default", provider=provider)
     from gateway import domain, llm
 
-    prompt = domain.get_domain()["system_prompt"]
+    domain.get_domain()
+    prompt = domain.instruction()
     for word in ("CMMC", "PowerShell", "curl"):
         assert word.lower() not in prompt.lower()
     assert prompt == DEFAULT_PROMPT

@@ -4,8 +4,14 @@
 
 Praxis is a framework for building domain-specific expert systems that combine:
 1. Structured knowledge (RAG)
-2. Expert translation (the "how to actually do it")
-3. Self-improvement via refinements (AMP)
+2. Your organization's own documents, ingested as sources
+3. Refinements recorded in a local file for review
+
+The prompt sent to the model is exactly three things: one fixed instruction
+(`core/config/instruction.txt`, the same for every domain), the retrieved
+passages, each with its recorded source and URL, and the user's question.
+Nothing hand-written, synthetic or model-generated is indexed as if it were a
+source, and no lesson, refinement or wiki page reaches a prompt.
 
 ## The Three Layers
 
@@ -21,7 +27,7 @@ Praxis is a framework for building domain-specific expert systems that combine:
 
 **Example (CMMC)**:
 - NIST 800-53 Rev 5: 1,196 controls from OSCAL JSON
-- NIST 800-171 Rev 3: 130 controls with 800-53 mappings
+- NIST 800-171 Rev 3: 130 controls
 - NIST CSF 2.0: 219 controls
 - FedRAMP HIGH: 410 controls
 
@@ -29,39 +35,29 @@ Praxis is a framework for building domain-specific expert systems that combine:
 
 ### Layer 2: Institutional Knowledge (optional)
 
-**Purpose**: Map theoretical requirements to practical implementation.
+**Purpose**: Your organization's own documents (policies, runbooks, procedures).
 
-**What it contains**:
-- What assessors/auditors actually want to see
-- Specific technical steps (API calls, commands, queries)
-- Required documentation beyond technical evidence
-- Common gaps and failure modes
-- Tips from real-world experience
+**Rule**: they are ingested like any other source. Each chunk is quoted from a
+document and records its file or URL (`source_url`); the index refuses a chunk
+without one. Expertise that isn't written down in a document you can cite does
+not go into the index.
 
-**Example (CMMC)**:
-- 320 CMMC L2 objectives mapped to Microsoft Graph API endpoints
-- Each objective includes: assessor expectations, API calls with purpose, manual docs needed, common gaps, tips
-- 826 total API references across objectives
+**Example (CMMC)**: vendor documentation fetched from its public repositories
+(Microsoft Graph, Azure, Exchange, SharePoint PnP, CISA ScubaGear), each chunk
+pinned to the repository commit it came from.
 
-**This layer is the moat** — it takes years of domain expertise to build correctly.
+### Layer 3: Refinement
 
-### Layer 3: Refinement (AMP)
-
-**Purpose**: Continuous improvement via expert feedback.
+**Purpose**: Catch wrong answers and fix their cause.
 
 **How it works**:
 1. User asks a question
-2. System retrieves context and generates response
-3. If response is wrong, expert submits refinement
-4. Refinement stored in Nellie with semantic indexing
-5. Future queries recall relevant refinements as "institutional knowledge"
-6. Refinements take priority over raw documentation
+2. System retrieves passages and generates a response that cites them
+3. If the response is wrong, an expert submits a refinement
+4. The refinement (question and the expert's text, never the model's answer) is appended to a local review file; nothing is sent to any server. Without an expert key configured, refinements are refused
+5. A reviewed fix goes into the source documents, which are re-ingested
 
-**Why it matters**:
-- Documentation has gaps, ambiguities, edge cases
-- Real-world usage reveals what matters
-- Refinements compound — each one improves the system
-- Creates a flywheel that competitors can't easily replicate
+A refinement is never recalled into a prompt and never indexed.
 
 ## Technical Components
 
@@ -71,7 +67,7 @@ Praxis is a framework for building domain-specific expert systems that combine:
 Query → Hybrid Search → Context Assembly → LLM → Response
            ↓
     ┌──────┴──────┐
-    │ Exact Match │ → Control IDs, objective refs
+    │ Exact Match │ → Control IDs
     │ (priority)  │
     └──────┬──────┘
            │
@@ -90,35 +86,28 @@ Query → Hybrid Search → Context Assembly → LLM → Response
 - Metadata filtering
 - Good enough for most use cases
 
-### AMP (Agent Memory Protocol)
+### Refinement review file
 
-Integration with Nellie-RS for:
-- `recall(query)` — find relevant refinements before inference
-- `learn(question, refinement, original)` — store new refinements
-- Semantic search over refinements
-- Tags and severity for prioritization
+`core/gateway/review.py` appends each refinement as one JSON line (fixed fields:
+`id`, `time`, `domain`, `question`, `refinement`) to `review.path`. There is no
+memory server and no recall: nothing reads refinements back into a prompt.
 
 ### LLM Layer
 
 Configurable backend (Claude, GPT, local models).
 
-System prompt instructs:
-- Prioritize institutional knowledge (refinements)
-- Cite sources properly
-- Format technical output (code blocks, commands)
-- Admit when context doesn't contain the answer
+One instruction for every domain (`core/config/instruction.txt`):
+
+> Answer only from the passages given. Cite each claim with its source number. If the passages don't contain the answer, say so.
+
+No persona, no example commands, no output rules. Domain profiles are data and
+cannot set prompt text.
 
 ## Data Flow
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                      USER QUERY                             │
-└─────────────────────────────────────────────────────────────┘
-                            │
-                            ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    AMP PRE-RECALL                           │
-│              (Check for relevant refinements)               │
 └─────────────────────────────────────────────────────────────┘
                             │
                             ▼
@@ -130,7 +119,7 @@ System prompt instructs:
                             ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                   CONTEXT ASSEMBLY                          │
-│        (Refinements + Framework chunks + Expert layer)      │
+│   (Instruction + passages with source URLs + question)      │
 └─────────────────────────────────────────────────────────────┘
                             │
                             ▼
@@ -142,7 +131,7 @@ System prompt instructs:
                             ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                       RESPONSE                              │
-│          (With sources, ready for refinement)               │
+│                     (With sources)                          │
 └─────────────────────────────────────────────────────────────┘
                             │
               ┌─────────────┴─────────────┐
@@ -151,8 +140,8 @@ System prompt instructs:
                             │
                             ▼
 ┌─────────────────────────────────────────────────────────────┐
-│                      AMP LEARN                              │
-│            (Store refinement for future recall)             │
+│                   LOCAL REVIEW FILE                         │
+│        (Record refinement for review; never recalled)       │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -160,11 +149,11 @@ System prompt instructs:
 
 1. **Identify the domain** — Dense documentation + expertise gap
 2. **Gather foundation data** — Official sources, structured formats preferred
-3. **Build expert layer** — This is the hard part. Interview experts, document real procedures, map theory to practice.
+3. **Add your own documents** — Policies, runbooks, procedures you can cite; each chunk records its source.
 4. **Configure Praxis** — Set up ingestion, embeddings, LLM
 5. **Ingest and test** — Load data, verify retrieval quality
-6. **Deploy with refinements enabled** — Let real usage improve the system
-7. **Iterate** — Review refinements, update expert layer, re-ingest
+6. **Deploy with refinements enabled** — Wrong answers get recorded for review
+7. **Iterate** — Review refinements, fix the source documents, re-ingest
 
 ## Deployment Models
 

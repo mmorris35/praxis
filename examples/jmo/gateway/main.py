@@ -5,7 +5,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel
 from pathlib import Path
 from collections import defaultdict
-import time, uuid, traceback, os, re, logging, json
+import time, uuid, traceback, os, re, logging, json, hmac, sys
 
 # Load .env file if present
 env_file = Path(__file__).parent.parent / ".env"
@@ -18,7 +18,11 @@ if env_file.exists():
 
 from gateway.rag import retrieve, format_context, extract_sources
 from gateway.llm import chat
-from gateway.amp import recall, learn, format_lessons_for_prompt
+from gateway.llm import _load_config
+
+# The shared Praxis review file writer (core/gateway/review.py).
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from core.gateway import review
 
 # --- Logging ---
 LOG_DIR = Path(__file__).parent.parent / "logs"
@@ -29,7 +33,7 @@ _handler = logging.FileHandler(LOG_DIR / "security.log")
 _handler.setFormatter(logging.Formatter("%(asctime)s | %(message)s"))
 security_log.addHandler(_handler)
 
-app = FastAPI(title="JMO — AMP Gateway", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="JMO Gateway", docs_url=None, redoc_url=None, openapi_url=None)
 
 # --- Security layers ---
 
@@ -103,8 +107,15 @@ HONEYPOT_PATHS = {
     '/etc/passwd', '/proc/self', '/.well-known/openid',
 }
 
-# 4. Refinement auth
+# 4. Refinement auth. Without a key, /api/correct is refused.
 EXPERT_KEY = os.environ.get("JMO_EXPERT_KEY", "")
+
+
+def review_path() -> Path:
+    """Where refinements go for review: review.path in config/gateway.yaml
+    (relative to examples/jmo/), default examples/jmo/data/refinements-for-review.jsonl."""
+    cfg = (_load_config() or {}).get("review") or {}
+    return review.resolve_path(cfg.get("path"), Path(__file__).parent.parent)
 
 # 5. Allowed paths (whitelist)
 ALLOWED_PATHS = {'/', '/about', '/robots.txt', '/api/health', '/api/chat', '/api/correct', '/v1/chat/completions', '/favicon.ico'}
@@ -171,10 +182,9 @@ class ChatRequest(BaseModel):
     session_id: str = ""
 
 class RefinementRequest(BaseModel):
+    # Anything else the caller sends (tags, the model's answer) is ignored.
     question: str
     refinement: str
-    original_answer: str = ""
-    tags: list[str] = []
     key: str = ""
 
 class CompletionMessage(BaseModel):
@@ -220,27 +230,16 @@ async def api_chat(req: ChatRequest, request: Request):
         return JSONResponse(status_code=400, content={"error": "Please ask a question."})
 
     try:
-        # Layer 5 (AMP) — Pre-inference recall
-        lessons = recall(req.message)
-        amp_context = format_lessons_for_prompt(lessons)
-
-        # Layer 1 (RAG) — Retrieve guideline chunks
+        # The prompt is the instruction, the retrieved passages and the question.
         chunks = retrieve(req.message)
-        rag_context = format_context(chunks)
+        context = format_context(chunks)
         sources = extract_sources(chunks)
 
-        # Combine contexts
-        full_context = rag_context
-        if amp_context:
-            full_context = amp_context + "\n\n---\n\n" + rag_context
-
-        # Inference
-        response = await chat(req.message, full_context)
+        response = await chat(req.message, context)
 
         return {
             "response": response,
             "sources": sources,
-            "amp_lessons_used": len(lessons),
         }
     except Exception as e:
         traceback.print_exc()
@@ -249,14 +248,18 @@ async def api_chat(req: ChatRequest, request: Request):
 
 @app.post("/api/correct")
 async def api_refine(req: RefinementRequest, request: Request):
-    """Post-inference: teach the system a refinement via AMP."""
+    """Record a user-submitted refinement in the local review file for a person
+    to review. It is never sent anywhere and never reaches a prompt or the index."""
     client_ip = request.client.host if request.client else "unknown"
 
-    # Require refinement key
-    if EXPERT_KEY and req.key != EXPERT_KEY:
+    if not EXPERT_KEY:
+        return JSONResponse(status_code=503, content={
+            "error": "Refinements are off: no expert key is configured ($JMO_EXPERT_KEY)."
+        })
+    if not hmac.compare_digest(req.key.encode(), EXPERT_KEY.encode()):
         security_log.warning(f"BAD_EXPERT_KEY ip={client_ip}")
         return JSONResponse(status_code=403, content={
-            "error": "Refinement key required. Only authorized experts can teach JMO."
+            "error": "Refinement key required. Only authorized experts can submit refinements to JMO."
         })
 
     # Rate limit refinements strictly
@@ -273,19 +276,10 @@ async def api_refine(req: RefinementRequest, request: Request):
         return JSONResponse(status_code=400, content={"error": "Content too long."})
 
     try:
-        tags = req.tags if req.tags else ["refinement", "underwriting"]
-        lesson_id = learn(
-            question=req.question,
-            refinement=req.refinement,
-            original_answer=req.original_answer,
-            tags=tags,
-        )
-        security_log.info(f"CORRECTION_SAVED ip={client_ip} lesson={lesson_id} question={req.question[:80]}")
-        if lesson_id:
-            return {"status": "learned", "lesson_id": lesson_id}
-        else:
-            return JSONResponse(status_code=500, content={"error": "Failed to save lesson"})
-    except Exception as e:
+        record_id = review.record(review_path(), "JMO", req.question, req.refinement)
+        security_log.info(f"REFINEMENT_RECORDED ip={client_ip} id={record_id} question={req.question[:80]}")
+        return {"status": "recorded", "id": record_id}
+    except Exception:
         traceback.print_exc()
         return JSONResponse(status_code=500, content={"error": "Failed to save refinement."})
 
@@ -307,15 +301,10 @@ async def openai_compat(req: CompletionRequest, request: Request):
         security_log.warning(f"INJECTION_BLOCKED_COMPAT ip={client_ip}")
         return JSONResponse(status_code=400, content={"error": "invalid_request"})
 
-    lessons = recall(user_msg)
-    amp_context = format_lessons_for_prompt(lessons)
     chunks = retrieve(user_msg)
-    rag_context = format_context(chunks)
-    full_context = rag_context
-    if amp_context:
-        full_context = amp_context + "\n\n---\n\n" + rag_context
+    context = format_context(chunks)
 
-    response = await chat(user_msg, full_context)
+    response = await chat(user_msg, context)
 
     return {
         "id": f"chatcmpl-{uuid.uuid4().hex[:8]}",

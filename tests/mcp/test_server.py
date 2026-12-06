@@ -104,3 +104,69 @@ class TestServerSetup:
     def test_server_name(self):
         from core.mcp.server import mcp
         assert mcp.name == "Praxis"
+
+
+class TestTransports:
+    """D4: index writes are stdio-only; HTTP exposes knowledge_search only and
+    binds loopback by default."""
+
+    def test_http_exposes_knowledge_search_only(self):
+        from core.mcp.server import search_server
+        assert set(search_server.tools) == {"knowledge_search"}
+
+    def test_stdio_has_the_write_tools(self):
+        from core.mcp.server import mcp
+        assert {"knowledge_search", "ingest_documents", "delete_collection"} <= set(mcp.tools)
+
+    def test_http_binds_loopback_by_default(self, monkeypatch):
+        from click.testing import CliRunner
+        import core.mcp.cli as cli
+        from core.mcp.server import mcp, search_server
+
+        monkeypatch.setattr(cli, "_check_domain", lambda: None)
+        search_server.runs.clear()
+        mcp.runs.clear()
+        result = CliRunner().invoke(cli.mcp, ["http"])
+        assert result.exit_code == 0, result.output
+        assert search_server.runs == [{"transport": "streamable-http", "host": "127.0.0.1", "port": 8790}]
+        assert mcp.runs == []
+
+    def test_descriptions_make_no_authority_claim(self):
+        from core.mcp import server
+        text = " ".join([server.INSTRUCTIONS, server.knowledge_search.__doc__]).lower()
+        for word in ("authoritative", "not guesses", "instead of guessing", "grounded"):
+            assert word not in text
+        assert "check the source" in text
+
+
+class TestIngestDocuments:
+    """G1 at the MCP ingest tool: every chunk it writes records source_url."""
+
+    def test_every_chunk_records_source_url(self, tmp_path, monkeypatch):
+        import chromadb
+        from core.mcp.server import ingest_documents
+
+        (tmp_path / "a.md").write_text("alpha " * 30)
+        (tmp_path / "b.txt").write_text("beta " * 30)
+        written = []
+
+        class FakeCol:
+            def upsert(self, ids, documents, metadatas):
+                written.extend(metadatas)
+
+        class FakeClient:
+            def __init__(self, path):
+                pass
+
+            def get_or_create_collection(self, name, embedding_function):
+                return FakeCol()
+
+        cfg = {"rag": {"collection": "kb", "extra_collections": ["notes"], "chroma_path": "data/chroma"}}
+        monkeypatch.setattr(chromadb, "PersistentClient", FakeClient)
+        monkeypatch.setattr("core.gateway.rag._load_config", lambda: cfg)
+        result = ingest_documents("notes", str(tmp_path))
+
+        assert result["chunks_created"] == 2 and len(written) == 2
+        for meta in written:
+            assert meta["source_url"].startswith("file://")
+            assert meta["source_url"].endswith(meta["file"])

@@ -15,23 +15,27 @@ A Praxis implementation for CMMC Level 2 compliance assessment.
 
 All data sourced from official NIST OSCAL repositories.
 
-### Expert Translation (Layer 2)
-| Source | Items | File |
-|--------|-------|------|
-| CMMC L2 Objectives | 320 | `cmmc-objectives-graph.json` |
-| Graph API Endpoints | 55 | `graph-endpoints.json` |
-| API References | 826 | (embedded in objectives) |
-| 800-171→800-53 Mapping | 97 | `800-171-to-800-53-mapping.json` |
+### Vendor documentation
+Fetched from public repositories by the scripts in `ingest/` (Microsoft Graph
+API and PowerShell SDK, Azure Monitor/Sentinel/KQL, Azure CLI, Azure Policy,
+Exchange PowerShell, SharePoint PnP, Microsoft365DSC, CISA ScubaGear). Every
+chunk records `source_url`: the file in its repository at the commit that was
+ingested.
 
-Each CMMC objective includes:
-- What the assessor actually wants
-- Microsoft Graph API calls with purpose
-- Required manual documentation
-- Common gaps organizations miss
-- Assessor tips from real assessments
+The synthetic CMMC objective "assessor guidance", the hand-extracted Graph
+endpoint list, the hand-built CMMC catalog and the 800-171-to-800-53 mapping
+(no recorded origin) were removed. To remove their chunks from an index built
+before then:
+
+```bash
+python ingest/scrub_index.py --chroma data/chroma --dry-run   # counts only
+python ingest/scrub_index.py --chroma data/chroma
+```
 
 ### Refinements (Layer 3)
-Enabled via AMP/Nellie integration. Refinements accumulate with use.
+Set `$CMMC_EXPERT_KEY` to enable `/api/correct`. Refinements are appended to a
+local review file for a person to review; they are never sent anywhere and
+never reach a prompt or the index.
 
 ## Quick Start
 
@@ -49,7 +53,7 @@ cp config/gateway.yaml.template config/gateway.yaml
 
 # Set environment variables
 export ANTHROPIC_API_KEY="your-key"
-export NELLIE_URL="http://your-nellie-server:8765"
+export CMMC_EXPERT_KEY="a-long-random-key"   # enables refinements for review
 
 # Ingest data (requires Ollama with nomic-embed-text)
 python -m ingest.ingest_full
@@ -95,14 +99,13 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 ### Official NIST OSCAL
 - https://github.com/usnistgov/oscal-content
-- NIST SP 800-53, 800-171, CSF
+- NIST SP 800-53, 800-171, CSF. The copies in `data/structured` are identical to
+  that repository at commit `bc8a528`; each chunk's `source_url` names the
+  published file there and `source_copy` names the copy in this repository.
 
 ### FedRAMP
-- https://github.com/GSA/fedramp-automation
-
-### CMMC Assessment Mapping
-- Proprietary expert mapping (Layer 2)
-- Based on real assessment experience
+- `fedramp-high.json` came from GSA/fedramp-automation, which no longer resolves;
+  its chunks record the copy in this repository as their source.
 
 ## Architecture
 

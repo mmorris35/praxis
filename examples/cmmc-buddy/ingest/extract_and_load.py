@@ -3,9 +3,13 @@
 
 import os
 import re
+import sys
 import pymupdf
 import chromadb
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from core.ingest.guard import add_chunks, file_source_url
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 PDF_DIR = DATA_DIR / "pdfs"
@@ -124,6 +128,7 @@ def find_section_header(text: str) -> str | None:
 def chunk_document(pdf_path: Path, source_info: dict) -> list[dict]:
     """Extract and chunk a PDF document."""
     pages = extract_pages(pdf_path)
+    source_url = file_source_url(pdf_path)
     chunks = []
     current_section = "Introduction"
     current_text = []
@@ -143,6 +148,7 @@ def chunk_document(pdf_path: Path, source_info: dict) -> list[dict]:
                     "source": source_info["short"],
                     "source_name": source_info["name"],
                     "agency": source_info["agency"],
+                    "source_url": source_url,
                 })
             current_section = new_section
             current_text = []
@@ -157,6 +163,7 @@ def chunk_document(pdf_path: Path, source_info: dict) -> list[dict]:
                 "source": source_info["short"],
                 "source_name": source_info["name"],
                 "agency": source_info["agency"],
+                "source_url": source_url,
             })
             current_text = []
     
@@ -168,6 +175,7 @@ def chunk_document(pdf_path: Path, source_info: dict) -> list[dict]:
             "source": source_info["short"],
             "source_name": source_info["name"],
             "agency": source_info["agency"],
+            "source_url": source_url,
         })
     
     return chunks
@@ -202,13 +210,15 @@ def load_into_chroma(chunks: list[dict], collection_name: str = "cmmc-guidelines
             "source": chunk["source"],
             "source_name": chunk["source_name"],
             "agency": chunk["agency"],
+            "source_url": chunk["source_url"],
         })
     
     # Add in batches
     batch_size = 100
     for i in range(0, len(ids), batch_size):
         end = min(i + batch_size, len(ids))
-        collection.add(
+        add_chunks(
+            collection,
             ids=ids[i:end],
             documents=documents[i:end],
             metadatas=metadatas[i:end],

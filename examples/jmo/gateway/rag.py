@@ -101,6 +101,7 @@ def retrieve(query: str, top_k: int = None, expand: bool = True) -> list[dict]:
                     "section": meta.get("section", ""),
                     "start_page": meta.get("start_page", ""),
                     "end_page": meta.get("end_page", ""),
+                    "source_url": meta.get("source_url", ""),
                     "distance": distance,
                 }, distance)
 
@@ -112,7 +113,9 @@ def retrieve(query: str, top_k: int = None, expand: bool = True) -> list[dict]:
 def format_context(chunks: list[dict]) -> str:
     parts = []
     for i, c in enumerate(chunks, 1):
-        parts.append(f"[Source {i}] {c['agency']} — {c['source']}, Section: {c['section']}, Pages {c['start_page']}–{c['end_page']}\n{c['text']}")
+        url = c.get("source_url") or "no source URL recorded"
+        parts.append(f"[Source {i}] {c['agency']} — {c['source']}, Section: {c['section']}, "
+                     f"Pages {c['start_page']}–{c['end_page']} — {url}\n{c['text']}")
     return "\n\n---\n\n".join(parts)
 
 
@@ -123,5 +126,6 @@ def extract_sources(chunks: list[dict]) -> list[dict]:
         key = (c["source"], c["section"], str(c["start_page"]))
         if key not in seen:
             seen.add(key)
-            sources.append({"source": c["source"], "section": c["section"], "page": c["start_page"]})
+            sources.append({"source": c["source"], "section": c["section"], "page": c["start_page"],
+                            "source_url": c.get("source_url", "")})
     return sources

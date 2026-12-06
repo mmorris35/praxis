@@ -120,6 +120,14 @@ def _refs(rule: dict, query: str) -> list[str]:
     return list({m.group(0) for rx in rule["ref_regexes"] for m in rx.finditer(query)})
 
 
+def is_wiki_chunk(chunk_id: str, meta: dict) -> bool:
+    """A wiki page that older Praxis versions wrote into the index. Wiki pages
+    are model output, not a source: retrieval and the wiki generator skip them."""
+    meta = meta or {}
+    return (chunk_id.startswith("wiki:") or meta.get("source") == "wiki"
+            or meta.get("layer") == "wiki-generated")
+
+
 def _chunk(chunk_id, doc, meta, distance, exact=False) -> dict:
     meta = meta or {}
     chunk = {
@@ -130,6 +138,8 @@ def _chunk(chunk_id, doc, meta, distance, exact=False) -> dict:
         "section": meta.get("control_id", meta.get("section", meta.get("category", ""))),
         "control_id": meta.get("control_id", meta.get("title", "")),
         "control_title": meta.get("control_title", meta.get("title", "")),
+        "source_url": meta.get("source_url", ""),
+        "file": meta.get("file", meta.get("filename", "")),
         "start_page": "",
         "end_page": "",
         "distance": distance,
@@ -158,6 +168,8 @@ def _exact_lookup(col, rule: dict, query: str, seen_ids: dict) -> None:
                 continue
             for i, doc in enumerate(found["documents"] or []):
                 chunk_id = found["ids"][i]
+                if is_wiki_chunk(chunk_id, found["metadatas"][i]):
+                    continue
                 if distance == 0 or chunk_id not in seen_ids:
                     seen_ids[chunk_id] = (_chunk(chunk_id, doc, found["metadatas"][i], distance, exact=True), distance)
 
@@ -193,6 +205,10 @@ def retrieve(query: str, top_k: int = None, expand: bool = False) -> list[dict]:
         results = col.query(query_texts=[query], n_results=ann_k)
         for i in range(len(results["ids"][0])):
             chunk_id = results["ids"][0][i]
+            if results["documents"][0][i] is None:
+                continue  # a deleted chunk the vector index still returns: no text, no passage
+            if is_wiki_chunk(chunk_id, results["metadatas"][0][i]):
+                continue
             distance = results["distances"][0][i] if results.get("distances") else 999
             known = seen_ids.get(chunk_id)
             if known is None or (not known[0].get("exact") and distance < known[1]):
@@ -206,11 +222,24 @@ def retrieve(query: str, top_k: int = None, expand: bool = False) -> list[dict]:
     return (exact + rest)[:top_k]
 
 
+def where_from(chunk: dict) -> str:
+    """Where a passage came from, as recorded on its chunk at ingest: the source
+    URL, else (chunks indexed before source_url existed) the recorded file."""
+    if chunk.get("source_url"):
+        return chunk["source_url"]
+    if chunk.get("file"):
+        return f"file {chunk['file']} (no source URL recorded)"
+    return "no source URL recorded"
+
+
 def format_context(chunks: list[dict]) -> str:
     parts = []
     for i, c in enumerate(chunks, 1):
-        ctrl_info = f"Control {c['control_id']}: {c['control_title']}" if c.get('control_title') else ""
-        parts.append(f"[Source {i}] {c['source']} — {c['section']}\n{ctrl_info}\n{c['text']}")
+        header = " — ".join(x for x in (f"[Source {i}] {c['source']}", c.get("section"), where_from(c)) if x)
+        lines = [header]
+        if c.get("control_title"):
+            lines.append(f"Control {c['control_id']}: {c['control_title']}")
+        parts.append("\n".join(lines + [c["text"]]))
     return "\n\n---\n\n".join(parts)
 
 
@@ -218,7 +247,7 @@ def extract_sources(chunks: list[dict]) -> list[dict]:
     seen = set()
     sources = []
     for c in chunks:
-        key = (c.get("source", ""), c.get("control_id", c.get("section", "")))
+        key = (c.get("source", ""), c.get("control_id", c.get("section", "")), c.get("source_url", ""))
         if key not in seen:
             seen.add(key)
             sources.append({
@@ -226,6 +255,7 @@ def extract_sources(chunks: list[dict]) -> list[dict]:
                 "section": c.get("control_id", c.get("section", "")),
                 "control_id": c.get("control_id", ""),
                 "control_title": c.get("control_title", ""),
+                "source_url": c.get("source_url", ""),
                 "page": "",
             })
     return sources

@@ -4,7 +4,6 @@
 
 - Python 3.10+
 - Ollama with `nomic-embed-text` model (for embeddings)
-- Nellie-RS server (for AMP refinements)
 - Claude or OpenAI API key
 
 ## Installation
@@ -25,7 +24,7 @@ cd examples/cmmc-buddy
 # Configure
 export ANTHROPIC_API_KEY="your-key"
 export OLLAMA_URL="http://localhost:11434"  # or your Ollama server
-export NELLIE_URL="http://localhost:8765"   # or your Nellie server
+export CMMC_EXPERT_KEY="a-long-random-key"  # enables /api/correct (refinements for review)
 
 # Ingest data
 PYTHONPATH=../.. python ingest/ingest_full.py
@@ -48,11 +47,11 @@ uvicorn core.gateway.main:app --port 8081
    - Avoid PDFs if possible
    - One concept per chunk
 
-3. **Build expert layer (Layer 2)**
-   - Interview domain experts
-   - Document practical procedures
-   - Map theory to action
-   - Include: what assessors want, common gaps, tips
+3. **Add your own documents (Layer 2, optional)**
+   - Policies, runbooks and procedures you can cite
+   - Ingested like any source: every chunk records its file or URL
+     (`source_url`); write chunks with `core.ingest.guard.add_chunks`, which
+     refuses a chunk without one
 
 4. **Create ingest script**
    - Parse your data format
@@ -65,14 +64,14 @@ uvicorn core.gateway.main:app --port 8081
    - Run gateway
 
 6. **Enable refinements**
-   - Configure Nellie connection
-   - Let real usage improve the system
+   - Set the env var named by your profile's `expert_key_env`; without it `/api/correct` is refused
+   - Refinements go to the local review file (`review.path`); they never reach a prompt or the index
 
 ## Connect a Coding Agent
 
 Praxis exposes its knowledge base as an MCP server, so coding agents (Claude
-Code, Cursor, etc.) can query grounded documentation instead of guessing at
-API syntax.
+Code, Cursor, etc.) can search the indexed documents. Each passage comes with
+its recorded source and URL; check the source.
 
 ### Local (stdio) — for a single editor
 
@@ -89,10 +88,12 @@ Start the MCP server as a subprocess of your editor:
 
 ### Shared instance (streamable-HTTP) — for a team
 
-Run the server on a shared host:
+Run the server on a shared host. The HTTP transport exposes `knowledge_search`
+only and binds `127.0.0.1` by default; pass `--host` to listen elsewhere (put it
+behind your own authentication):
 
 ```bash
-praxis mcp http --port 8790
+praxis mcp http --port 8790 --host 0.0.0.0
 ```
 
 Then configure each editor to connect:
@@ -107,14 +108,16 @@ Then configure each editor to connect:
 
 ### Available tools
 
-- **`knowledge_search`** — Search the knowledge base. Returns ranked context
-  passages with source attribution. Use this for compliance controls, API syntax,
-  domain-specific documentation, and anything else indexed in Praxis.
+- **`knowledge_search`** (stdio, HTTP) — Search the indexed documents. Returns
+  passages with their recorded source and URL; check the source.
   - `query` (str): Natural language search query.
   - `top_k` (int, optional): Number of results (1-25, default 10).
 
-- **`list_domains`** — List the configured knowledge domain(s) so the agent
-  knows what corpora are available.
+- **`list_domains`** (stdio) — List the configured collections.
+
+- **`ingest_documents`**, **`delete_collection`** (stdio only) — Change the
+  index. Every ingested chunk records its file's repository URL at the current
+  commit, or its `file://` URL.
 
 ### Note on transports
 

@@ -4,16 +4,15 @@ from pathlib import Path
 
 _config = None
 
-SYSTEM_PROMPT = (
-    "You are an expert mortgage underwriting assistant. Answer questions using the "
-    "provided context, which may include two types of sources:\n\n"
-    "1. **Institutional Knowledge (Lessons)** — refinements and clarifications from senior "
-    "underwriters. These take HIGHEST PRIORITY. If a lesson directly answers the question, "
-    "use it and cite it as 'Per institutional knowledge.'\n\n"
-    "2. **Guideline Excerpts** — raw text from agency guidelines (FHA, Freddie Mac, USDA). "
-    "Cite the specific source document, section, and page number.\n\n"
-    "If neither source contains the answer, say so clearly. Do not make up information."
-)
+# The one instruction every Praxis domain sends (core/config/instruction.txt).
+# The prompt is exactly: this instruction, the passages, the user's question.
+INSTRUCTION_FILE = Path(__file__).resolve().parents[3] / "core" / "config" / "instruction.txt"
+SYSTEM_PROMPT = INSTRUCTION_FILE.read_text(encoding="utf-8").strip()
+
+
+def user_message(question: str, context: str) -> str:
+    """The user turn: the retrieved passages, then the user's question verbatim."""
+    return f"## Sources\n\n{context}\n\n## Question\n\n{question}"
 
 def _load_config():
     global _config
@@ -25,7 +24,7 @@ def _load_config():
 
 async def chat(question: str, context: str) -> str:
     cfg = _load_config()["llm"]
-    user_message = f"## Guideline Excerpts\n\n{context}\n\n## Question\n\n{question}"
+    user = user_message(question, context)
 
     anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
     openai_key = os.environ.get("OPENAI_API_KEY")
@@ -39,7 +38,7 @@ async def chat(question: str, context: str) -> str:
                 max_tokens=cfg["max_tokens"],
                 temperature=cfg["temperature"],
                 system=SYSTEM_PROMPT,
-                messages=[{"role": "user", "content": user_message}],
+                messages=[{"role": "user", "content": user}],
             )
             return resp.content[0].text
         except ImportError:
@@ -51,7 +50,7 @@ async def chat(question: str, context: str) -> str:
                 temperature=cfg["temperature"],
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": user_message},
+                    {"role": "user", "content": user},
                 ],
             )
             return resp.choices[0].message.content
@@ -64,7 +63,7 @@ async def chat(question: str, context: str) -> str:
             temperature=cfg["temperature"],
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_message},
+                {"role": "user", "content": user},
             ],
         )
         return resp.choices[0].message.content

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Mutation check for the domain-profile / provider / context-budget / retrieval twins.
+"""Mutation check for the domain-profile / provider / context-budget / retrieval
+twins and the suggestion-scrub guards G1-G4.
 
 For each mutant: copy the repo to a temp dir, apply the mutant there, run the
 whole test suite, and require that every named twin FAILS. The working tree is
@@ -17,16 +18,16 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-T = "tests/gateway_domain/"
 
 MUTANTS = [
     {
         "id": "M1",
-        "what": "the default profile loads the CMMC prompt",
+        "what": "the instruction gains a persona",
         "file": "core/gateway/domain.py",
-        "old": 'path = DOMAINS_DIR / f"{domain_id}.yaml"',
-        "new": 'path = DOMAINS_DIR / ("cmmc.yaml" if domain_id == "default" else f"{domain_id}.yaml")',
-        "twins": ["test_t1_default_prompt_sent"],
+        "old": '    return INSTRUCTION_FILE.read_text(encoding="utf-8").strip()\n',
+        "new": ('    return "You are an expert compliance assistant. "'
+                ' + INSTRUCTION_FILE.read_text(encoding="utf-8").strip()\n'),
+        "twins": ["test_t1_default_prompt_sent", "test_g4_prompt_snapshot"],
     },
     {
         "id": "M2",
@@ -41,18 +42,21 @@ MUTANTS = [
     },
     {
         "id": "M3",
-        "what": "trimming drops lessons first",
-        "file": "core/gateway/context.py",
-        "old": 'queue = [("lesson", l) for l in lessons] + [("chunk", i) for i in ranked]',
-        "new": 'queue = [("chunk", i) for i in ranked] + [("lesson", l) for l in lessons]',
-        "twins": ["test_t6_budget_drops_lowest_score_keeps_lessons"],
+        "what": "G3: the core gateway feeds recorded refinements into the prompt",
+        "file": "core/gateway/main.py",
+        "old": "        context, chunks = build_context(req.message, chunks)\n",
+        "new": ("        context, chunks = build_context(req.message, chunks)\n"
+                "        import pathlib as _pl\n"
+                "        _p = _pl.Path(review_path())\n"
+                "        context = (_p.read_text() if _p.exists() else '') + context\n"),
+        "twins": ["test_g3_core_prompt_has_no_lesson_refinement_or_wiki"],
     },
     {
         "id": "M4",
         "what": "budget filling stops at the first chunk that does not fit",
         "file": "core/gateway/context.py",
-        "old": "            continue\n        kept_lessons, kept_idx = trial_lessons, trial_idx",
-        "new": "            break\n        kept_lessons, kept_idx = trial_lessons, trial_idx",
+        "old": "            continue\n        kept_idx = trial_idx",
+        "new": "            break\n        kept_idx = trial_idx",
         "twins": ["test_t6_budget_skips_a_big_chunk_and_keeps_filling"],
     },
     {
@@ -78,6 +82,135 @@ MUTANTS = [
                 "        ).content[0].text\n"),
         "twins": ["test_t10_wiki_page_uses_configured_provider",
                   "test_t10_no_direct_vendor_client_in_core"],
+    },
+    {
+        "id": "M7",
+        "what": "G1: the index guard lets a chunk without source_url through",
+        "file": "core/ingest/guard.py",
+        "old": "    if missing:\n",
+        "new": "    if False:\n",
+        "twins": ["test_g1_refuses_chunk_without_source_url"],
+    },
+    {
+        "id": "M8",
+        "what": "G1: MCP ingest_documents stops recording source_url",
+        "file": "core/mcp/server.py",
+        "old": '                "source_url": c["source_url"],\n',
+        "new": "",
+        "twins": ["test_every_chunk_records_source_url"],
+    },
+    {
+        "id": "M9",
+        "what": "G1: an ingest script writes to the index directly, around the guard",
+        "file": "examples/cmmc-buddy/ingest/fetch_azure_docs.py",
+        "old": "        add_chunks(\n            col,\n            ids=",
+        "new": "        col.add(\n            ids=",
+        "twins": ["test_g1_every_index_write_goes_through_the_guard"],
+    },
+    {
+        "id": "M10",
+        "what": "G2: a placeholder from the curated PowerShell docs comes back",
+        "file": "examples/cmmc-buddy/ingest/ingest_msgraph.py",
+        "old": "# PowerShell SDK docs\n",
+        "new": '# PowerShell SDK docs\n# Connect-MgGraph -TenantId "YOUR_TENANT_ID"\n',
+        "twins": ["test_g2_no_placeholder_or_credential_literals"],
+    },
+    {
+        "id": "M11",
+        "what": "G3: the jmo example feeds recorded refinements into the prompt",
+        "file": "examples/jmo/gateway/main.py",
+        "old": "        context = format_context(chunks)\n        sources = extract_sources(chunks)\n",
+        "new": ("        context = format_context(chunks)\n"
+                "        import pathlib as _pl\n"
+                "        _p = _pl.Path(review_path())\n"
+                "        context = (_p.read_text() if _p.exists() else '') + context\n"
+                "        sources = extract_sources(chunks)\n"),
+        "twins": ["test_g3_jmo_prompt_has_no_lesson_or_refinement"],
+    },
+    {
+        "id": "M12",
+        "what": "G4: the prompt gains an output rule after the question",
+        "file": "core/gateway/llm.py",
+        "old": '    return f"## Sources\\n\\n{context}\\n\\n## Question\\n\\n{question}"\n',
+        "new": ('    return f"## Sources\\n\\n{context}\\n\\n## Question\\n\\n{question}'
+                '\\n\\nAlways give PowerShell and curl."\n'),
+        "twins": ["test_g4_prompt_snapshot", "test_t11_passages_heading_is_fixed"],
+    },
+    {
+        "id": "M13",
+        "what": "the [Source n] header loses the passage's source URL",
+        "file": "core/gateway/rag.py",
+        "old": 'c.get("section"), where_from(c)) if x)',
+        "new": 'c.get("section")) if x)',
+        "twins": ["test_g4_prompt_snapshot"],
+    },
+    {
+        "id": "M14",
+        "what": "D4: ingest_documents is exposed over HTTP",
+        "file": "core/mcp/server.py",
+        "old": "search_server.tool(knowledge_search)\n",
+        "new": "search_server.tool(knowledge_search)\nsearch_server.tool(ingest_documents)\n",
+        "twins": ["test_http_exposes_knowledge_search_only"],
+    },
+    {
+        "id": "M15",
+        "what": "D4: the HTTP transport binds every interface by default",
+        "file": "core/mcp/cli.py",
+        "old": '@click.option("--host", default="127.0.0.1"',
+        "new": '@click.option("--host", default="0.0.0.0"',
+        "twins": ["test_http_binds_loopback_by_default"],
+    },
+    {
+        "id": "M16",
+        "what": "D3: the wiki generator distills wiki pages again",
+        "file": "core/wiki/generator.py",
+        "old": "                if is_wiki_chunk(doc_id, meta):  # never distill model output again\n",
+        "new": "                if False:\n",
+        "twins": ["test_d3_generator_never_reads_wiki_chunks"],
+    },
+    {
+        "id": "M17",
+        "what": "G3: semantic search returns wiki pages again",
+        "file": "core/gateway/rag.py",
+        "old": '            if is_wiki_chunk(chunk_id, results["metadatas"][0][i]):\n',
+        "new": "            if False:\n",
+        "twins": ["test_g3_core_prompt_has_no_lesson_refinement_or_wiki"],
+    },
+    {
+        "id": "M18",
+        "what": "R1: /api/correct sends the refinement to a memory server again (core)",
+        "file": "core/gateway/main.py",
+        "old": '        record_id = review.record(review_path(), get_domain()["name"], req.question, req.refinement)\n',
+        "new": ('        record_id = review.record(review_path(), get_domain()["name"], req.question, req.refinement)\n'
+                "        try:\n"
+                "            import requests as _rq\n"
+                "            _rq.post(\"http://127.0.0.1:8765/mcp/invoke\", timeout=2,\n"
+                "                     json={\"name\": \"add_lesson\", \"arguments\": {\"content\": req.refinement}})\n"
+                "        except Exception:\n"
+                "            pass\n"),
+        "twins": ["test_r1_core_refinement_is_local_only"],
+    },
+    {
+        "id": "M19",
+        "what": "R1: /api/correct sends the refinement to a memory server again (jmo)",
+        "file": "examples/jmo/gateway/main.py",
+        "old": '        record_id = review.record(review_path(), "JMO", req.question, req.refinement)\n',
+        "new": ('        record_id = review.record(review_path(), "JMO", req.question, req.refinement)\n'
+                "        try:\n"
+                "            import requests as _rq\n"
+                "            _rq.post(\"http://127.0.0.1:8765/mcp/invoke\", timeout=2,\n"
+                "                     json={\"name\": \"add_lesson\", \"arguments\": {\"content\": req.refinement}})\n"
+                "        except Exception:\n"
+                "            pass\n"),
+        "twins": ["test_r1_jmo_refinement_is_local_only"],
+    },
+    {
+        "id": "M20",
+        "what": "R1: /api/correct is open again when no expert key is configured",
+        "file": "core/gateway/main.py",
+        "old": "    if not EXPERT_KEY:\n",
+        "new": "    if False:\n",
+        "twins": ["test_r1_core_refuses_without_the_key"],
     },
 ]
 
@@ -111,7 +244,7 @@ def main() -> int:
 
     tmp = _copy()
     try:
-        base = _run(tmp / "repo", [T])
+        base = _run(tmp / "repo", ["tests"])
     finally:
         shutil.rmtree(tmp)
     for m in MUTANTS:

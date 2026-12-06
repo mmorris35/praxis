@@ -12,6 +12,7 @@ import chromadb
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 from core.gateway.rag import LocalEmbeddingFunction
+from core.ingest.guard import add_chunks, clone_blob_base
 
 CHROMA_DIR = Path(__file__).parent.parent / "data" / "chroma"
 WORK_DIR = Path("/tmp/praxis-azure-ingest")
@@ -169,6 +170,7 @@ def ingest_source(source, client, ef):
         print(f"  FAILED to clone {repo}, skipping")
         return 0
 
+    blob_base = clone_blob_base(dest)
     doc_paths = source.get("doc_paths", sparse or ["."])
     extensions = source.get("extensions", [".md"])
 
@@ -176,7 +178,7 @@ def ingest_source(source, client, ef):
     file_count = 0
     for fp, content in walk_docs(dest, doc_paths, extensions):
         file_count += 1
-        rel = str(fp.relative_to(dest))
+        rel = fp.relative_to(dest).as_posix()
         chunks = chunk_text(content)
         for i, chunk in enumerate(chunks):
             chunk_id = re.sub(r'[^a-zA-Z0-9_.-]', '_', f"{name}_{rel}_{i}")[:200]
@@ -185,6 +187,7 @@ def ingest_source(source, client, ef):
                 "text": chunk,
                 "source": name,
                 "file": rel,
+                "source_url": f"{blob_base}/{rel}",
             })
 
     if not all_chunks:
@@ -204,10 +207,11 @@ def ingest_source(source, client, ef):
     batch_size = 500
     for i in range(0, len(all_chunks), batch_size):
         batch = all_chunks[i:i + batch_size]
-        collection.add(
+        add_chunks(
+            collection,
             ids=[c["id"] for c in batch],
             documents=[c["text"] for c in batch],
-            metadatas=[{"source": c["source"], "file": c["file"]} for c in batch],
+            metadatas=[{"source": c["source"], "file": c["file"], "source_url": c["source_url"]} for c in batch],
         )
         done = min(i + batch_size, len(all_chunks))
         print(f"  Indexed {done}/{len(all_chunks)}")

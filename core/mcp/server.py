@@ -1,26 +1,31 @@
-"""MCP server exposing Praxis RAG as tools for coding agents."""
+"""MCP server exposing Praxis retrieval as tools for coding agents.
+
+Two servers share the tool code:
+- `search_server` (HTTP, shared instances): knowledge_search only.
+- `mcp` (stdio, the local user's own editor): knowledge_search, list_domains,
+  ingest_documents and delete_collection. Index writes are never reachable
+  over HTTP.
+"""
 
 from fastmcp import FastMCP
 
-mcp = FastMCP(
-    "Praxis",
-    instructions=(
-        "Praxis is an expert-system knowledge base. Use knowledge_search "
-        "to find authoritative documentation, compliance controls, and "
-        "API syntax grounded in indexed sources — not guesses."
-    ),
+INSTRUCTIONS = (
+    "Praxis searches indexed documents. knowledge_search returns passages with "
+    "their recorded source; check the source."
 )
 
+search_server = FastMCP("Praxis", instructions=INSTRUCTIONS)
+mcp = FastMCP("Praxis", instructions=INSTRUCTIONS)
 
-@mcp.tool
+
 def knowledge_search(query: str, top_k: int = None) -> dict:
-    """Search the Praxis knowledge base for documentation, controls, and API syntax.
+    """Search the indexed documents.
 
-    Returns ranked context passages with source attribution. Use this instead of
-    guessing at API parameters, compliance requirements, or domain-specific syntax.
+    Returns passages, each with its recorded source and source URL. A passage
+    is only what that source says; check the source.
 
     Args:
-        query: Natural language search query (e.g. "MS Graph $filter syntax for users").
+        query: Natural language search query.
         top_k: Number of results to return (1-25, default from gateway.yaml).
     """
     from core.gateway.rag import retrieve, format_context, extract_sources, _load_config
@@ -53,7 +58,6 @@ def knowledge_search(query: str, top_k: int = None) -> dict:
     }
 
 
-@mcp.tool
 def list_domains() -> dict:
     """List the knowledge domains available in this Praxis instance.
 
@@ -72,7 +76,6 @@ def list_domains() -> dict:
     }
 
 
-@mcp.tool
 def ingest_documents(
     collection: str,
     source_path: str,
@@ -80,15 +83,17 @@ def ingest_documents(
     chunk_overlap: int = 50,
     source_label: str = None,
 ) -> dict:
-    """Ingest documents from a local directory or file into a Praxis collection.
+    """Ingest documents from a local directory or file into a Praxis collection (stdio only).
 
     Reads .md, .txt, .json, .yaml, .html, .ps1, .py files from source_path,
     chunks them, embeds with the same bi-encoder used for queries, and stores
-    in ChromaDB. Creates the collection if it doesn't exist. Automatically
-    registers new collections in gateway.yaml.
+    in ChromaDB. Every chunk records where its text came from (source_url: the
+    file's repository URL at the current commit, or its file:// URL). Creates
+    the collection if it doesn't exist. Automatically registers new
+    collections in gateway.yaml.
 
     Args:
-        collection: ChromaDB collection name (e.g. "sallyport-nist").
+        collection: ChromaDB collection name (e.g. "my-docs").
         source_path: Absolute path to a file or directory on this machine.
         chunk_size: Target chunk size in words (default 500).
         chunk_overlap: Overlap between chunks in words (default 50).
@@ -102,6 +107,7 @@ def ingest_documents(
     import hashlib
 
     from core.gateway.rag import LocalEmbeddingFunction, _load_config
+    from core.ingest.guard import add_chunks, file_source_url
 
     ALLOWED_EXTENSIONS = {".md", ".txt", ".json", ".yaml", ".yml", ".html", ".htm",
                           ".ps1", ".py", ".sh", ".csv", ".xml", ".rst", ".adoc"}
@@ -157,6 +163,7 @@ def ingest_documents(
             continue
         file_count += 1
         rel_path = str(fp.relative_to(src)) if src.is_dir() else fp.name
+        url = file_source_url(fp)
         chunks = chunk_text(text, chunk_size, chunk_overlap)
         for i, chunk in enumerate(chunks):
             chunk_id = hashlib.sha256(f"{collection}:{rel_path}:{i}".encode()).hexdigest()[:16]
@@ -164,6 +171,7 @@ def ingest_documents(
                 "id": f"{collection}_{chunk_id}",
                 "text": chunk,
                 "source": source_label,
+                "source_url": url,
                 "file": rel_path,
                 "chunk_index": i,
             })
@@ -182,14 +190,17 @@ def ingest_documents(
     batch_size = 50
     for i in range(0, len(all_chunks), batch_size):
         batch = all_chunks[i:i + batch_size]
-        col.upsert(
+        add_chunks(
+            col,
             ids=[c["id"] for c in batch],
             documents=[c["text"] for c in batch],
             metadatas=[{
                 "source": c["source"],
+                "source_url": c["source_url"],
                 "file": c["file"],
                 "chunk_index": c["chunk_index"],
             } for c in batch],
+            upsert=True,
         )
 
     # Auto-register collection in gateway.yaml if new
@@ -221,9 +232,8 @@ def ingest_documents(
     }
 
 
-@mcp.tool
 def delete_collection(collection: str) -> dict:
-    """Delete a ChromaDB collection and unregister it from gateway.yaml.
+    """Delete a ChromaDB collection and unregister it from gateway.yaml (stdio only).
 
     Use with caution — this permanently removes all documents in the collection.
 
@@ -264,3 +274,9 @@ def delete_collection(collection: str) -> dict:
     rag_mod._collections = {}
 
     return {"deleted": collection, "message": f"Collection '{collection}' deleted and unregistered."}
+
+
+# HTTP: search only. stdio: everything, including index writes.
+search_server.tool(knowledge_search)
+for _tool in (knowledge_search, list_domains, ingest_documents, delete_collection):
+    mcp.tool(_tool)

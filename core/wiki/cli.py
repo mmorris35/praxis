@@ -14,10 +14,10 @@ def wiki():
 @click.option("--output", "-o", default="wiki", help="Output directory for wiki pages.")
 @click.option("--collection", "-c", default="praxis", help="ChromaDB collection name.")
 @click.option("--chroma-path", default="data/chroma", help="Path to ChromaDB persistent storage.")
-@click.option("--no-feedback", is_flag=True, help="Skip re-ingesting wiki pages into ChromaDB.")
 @click.option("--verbose", "-v", is_flag=True, help="Enable verbose logging.")
-def generate(output: str, collection: str, chroma_path: str, no_feedback: bool, verbose: bool):
-    """Generate wiki from the current knowledge base."""
+def generate(output: str, collection: str, chroma_path: str, verbose: bool):
+    """Generate wiki pages from the current knowledge base. Pages are written to
+    disk only; they never enter the retrieval index."""
     import logging
     import chromadb
     from core.wiki.models import WikiConfig
@@ -25,7 +25,6 @@ def generate(output: str, collection: str, chroma_path: str, no_feedback: bool, 
     from core.wiki.interlinker import WikiInterlinker
     from core.wiki.writer import WikiWriter
     from core.wiki.graph import KnowledgeGraph
-    from core.wiki.feedback import WikiFeedback
 
     logging.getLogger("praxis").setLevel(logging.DEBUG if verbose else logging.INFO)
     if not logging.getLogger("praxis").handlers:
@@ -58,12 +57,6 @@ def generate(output: str, collection: str, chroma_path: str, no_feedback: bool, 
     graph = KnowledgeGraph(pages)
     graph.write(Path(output))
 
-    if not no_feedback:
-        click.echo("Ingesting wiki pages into ChromaDB...")
-        fb = WikiFeedback(config, chroma_client=chroma_client)
-        fb.ingest_pages(pages)
-        fb.remove_stale([p.slug for p in pages])
-
     click.echo(f"Done! Wiki generated at {output}/ with {len(pages)} pages.")
 
 
@@ -72,14 +65,12 @@ def generate(output: str, collection: str, chroma_path: str, no_feedback: bool, 
 @click.option("--collection", "-c", default="praxis", help="ChromaDB collection name.")
 @click.option("--chroma-path", default="data/chroma", help="Path to ChromaDB persistent storage.")
 @click.option("--verbose", "-v", is_flag=True, help="Enable verbose logging.")
-@click.option("--no-feedback", is_flag=True, help="Skip re-ingesting updated wiki pages into ChromaDB.")
-def update(output: str, collection: str, chroma_path: str, verbose: bool, no_feedback: bool):
-    """Regenerate pages affected by new refinements."""
+def update(output: str, collection: str, chroma_path: str, verbose: bool):
+    """Regenerate pages affected by new or removed source chunks."""
     import logging
     import chromadb
     from core.wiki.models import WikiConfig
     from core.wiki.incremental import IncrementalUpdater
-    from core.wiki.feedback import WikiFeedback
 
     logging.getLogger("praxis").setLevel(logging.DEBUG if verbose else logging.INFO)
     if not logging.getLogger("praxis").handlers:
@@ -97,12 +88,6 @@ def update(output: str, collection: str, chroma_path: str, verbose: bool, no_fee
 
     if updated:
         click.echo(f"Updated {len(updated)} pages: {', '.join(updated)}")
-        if not no_feedback:
-            click.echo("Re-ingesting updated pages into ChromaDB...")
-            fb = WikiFeedback(config, chroma_client=chroma_client)
-            existing = updater._load_existing_pages()
-            fb.ingest_pages(existing)
-            fb.remove_stale([p.slug for p in existing])
     else:
         click.echo("Wiki is up to date — no changes detected.")
 

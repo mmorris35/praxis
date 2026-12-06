@@ -1,6 +1,6 @@
-# Domain profile: core/config/domains/<domain>.yaml (persona, refusal text,
-# tags, exact-ID rules). Required: the gateway and MCP server refuse to start
-# without it. See README "Domains" for the shipped profiles.
+# Domain profile: core/config/domains/<domain>.yaml (refusal text, tags,
+# exact-ID rules; no prompt text). Required: the gateway and MCP server refuse
+# to start without it. See README "Domains" for the shipped profiles.
 domain: default
 
 rag:
@@ -22,7 +22,7 @@ llm:
   # api_key_env: LOCAL_LLM_API_KEY
   # Optional total context window of the model. When set, the system prompt,
   # context and question are fitted into max_context_tokens - max_tokens:
-  # lessons first, then chunks best first; a chunk that doesn't fit is skipped,
+  # chunks best first; a chunk that doesn't fit is skipped,
   # and if none fits the top chunk is truncated (marked " [...]").
   # max_context_tokens: 2048
   # How the budget counts tokens. Without a tokenizer it estimates
@@ -37,7 +37,9 @@ server:
   host: 0.0.0.0
   port: 8081
 
-# AMP/Nellie configuration. AMP is on only when nellie_url is set; remove it
-# (or leave it empty) to turn AMP off.
-amp:
-  nellie_url: http://localhost:8765
+# Refinements sent to /api/correct are appended to this local file (JSON
+# lines) for a person to review; they are never sent anywhere. Relative to
+# core/. /api/correct is refused unless the env var named by the profile's
+# expert_key_env holds a key.
+review:
+  path: data/refinements-for-review.jsonl

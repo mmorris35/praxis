@@ -9,6 +9,7 @@ from pathlib import Path
 import chromadb
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 from core.gateway.rag import LocalEmbeddingFunction
+from core.ingest.guard import add_chunks, file_source_url
 
 CHROMA_DIR = Path(__file__).parent.parent / "data" / "chroma"
 
@@ -64,9 +65,11 @@ def ingest_dir(name, base_path, doc_paths, client, ef, extensions=None):
                         if len(content.strip()) > 50:
                             file_count += 1
                             rel = str(fp.relative_to(Path(base_path)))
+                            url = file_source_url(fp)
                             for i, chunk in enumerate(chunk_text(content)):
                                 cid = re.sub(r'[^a-zA-Z0-9_.-]', '_', f"{name}_{rel}_{i}")[:200]
-                                all_chunks.append({"id": cid, "text": chunk, "source": name, "file": rel})
+                                all_chunks.append({"id": cid, "text": chunk, "source": name, "file": rel,
+                                                   "source_url": url})
                     except Exception:
                         pass
 
@@ -83,10 +86,11 @@ def ingest_dir(name, base_path, doc_paths, client, ef, extensions=None):
     bs = 500
     for i in range(0, len(all_chunks), bs):
         batch = all_chunks[i:i+bs]
-        col.add(
+        add_chunks(
+            col,
             ids=[c["id"] for c in batch],
             documents=[c["text"] for c in batch],
-            metadatas=[{"source": c["source"], "file": c["file"]} for c in batch],
+            metadatas=[{"source": c["source"], "file": c["file"], "source_url": c["source_url"]} for c in batch],
         )
         print(f"    Indexed {min(i+bs, len(all_chunks))}/{len(all_chunks)}")
     return len(all_chunks)

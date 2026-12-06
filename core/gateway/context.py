@@ -1,17 +1,8 @@
-"""Assemble the LLM context from lessons and retrieved chunks, within an optional token budget."""
+"""Assemble the LLM context from retrieved chunks, within an optional token budget."""
 
-from .amp import format_lessons_for_prompt
-from .domain import get_domain
+from .domain import instruction
 from .llm import _load_config, count_tokens, user_message
 from .rag import format_context
-
-
-def _combine(lessons: list[dict], chunks: list[dict]) -> str:
-    amp_context = format_lessons_for_prompt(lessons)
-    rag_context = format_context(chunks)
-    if amp_context:
-        return amp_context + "\n\n---\n\n" + rag_context
-    return rag_context
 
 
 def _rank(chunks: list[dict]) -> list[int]:
@@ -21,41 +12,38 @@ def _rank(chunks: list[dict]) -> list[int]:
     return sorted(range(len(chunks)), key=lambda i: (not chunks[i].get("exact"), i))
 
 
-def build_context(question: str, lessons: list[dict], chunks: list[dict]):
-    """Return (context, lessons_used, chunks_used).
+def build_context(question: str, chunks: list[dict]):
+    """Return (context, chunks_used). The context is the retrieved passages only.
 
-    Without llm.max_context_tokens everything is used, as before. With it, items
-    are tried in priority order -- lessons first, then chunks best first -- and
-    an item that does not fit is skipped while filling continues, so smaller
-    chunks further down still get in. If no chunk fits at all, the top chunk is
-    truncated to fit and marked " [...]": the context is never empty when
-    retrieval returned something. "Fit" means system prompt + user message
-    (context and question) <= max_context_tokens - max_tokens.
+    Without llm.max_context_tokens every chunk is used. With it, chunks are
+    tried best first and a chunk that does not fit is skipped while filling
+    continues, so smaller chunks further down still get in. If no chunk fits at
+    all, the top chunk is truncated to fit and marked " [...]": the context is
+    never empty when retrieval returned something. "Fit" means instruction +
+    user message (context and question) <= max_context_tokens - max_tokens.
     """
     cfg = _load_config()["llm"]
     budget = cfg.get("max_context_tokens")
     if not budget:
-        return _combine(lessons, chunks), lessons, chunks
+        return format_context(chunks), chunks
 
-    room = budget - cfg["max_tokens"] - count_tokens(get_domain()["system_prompt"])
+    room = budget - cfg["max_tokens"] - count_tokens(instruction())
 
-    def fits(ls, cs):
-        return count_tokens(user_message(question, _combine(ls, cs))) <= room
+    def fits(cs):
+        return count_tokens(user_message(question, format_context(cs))) <= room
 
     ranked = _rank(chunks)
-    queue = [("lesson", l) for l in lessons] + [("chunk", i) for i in ranked]
-    kept_lessons, kept_idx = [], []
-    for kind, item in queue:
-        trial_lessons = kept_lessons + [item] if kind == "lesson" else kept_lessons
-        trial_idx = sorted(kept_idx + [item]) if kind == "chunk" else kept_idx
-        if not fits(trial_lessons, [chunks[i] for i in trial_idx]):
+    kept_idx = []
+    for i in ranked:
+        trial_idx = sorted(kept_idx + [i])
+        if not fits([chunks[j] for j in trial_idx]):
             continue
-        kept_lessons, kept_idx = trial_lessons, trial_idx
+        kept_idx = trial_idx
 
     kept_chunks = [chunks[i] for i in kept_idx]
     if chunks and not kept_chunks:
-        kept_chunks = [_truncate_to_fit(chunks[ranked[0]], lambda c: fits(kept_lessons, [c]))]
-    return _combine(kept_lessons, kept_chunks), kept_lessons, kept_chunks
+        kept_chunks = [_truncate_to_fit(chunks[ranked[0]], lambda c: fits([c]))]
+    return format_context(kept_chunks), kept_chunks
 
 
 TRUNCATED = " [...]"

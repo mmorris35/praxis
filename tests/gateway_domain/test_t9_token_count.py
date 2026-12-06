@@ -58,8 +58,8 @@ def test_t9_tokenizer_count_keeps_prompt_under_budget(configure):
                   tokenize_url=f"http://127.0.0.1:{port}/tokenize", max_context_tokens=budget)
         from gateway import domain
         from gateway.context import build_context
-        system = domain.get_domain()["system_prompt"]
-        ctx, _, kept = build_context(QUESTION, [], _chunks())
+        system = domain.instruction()
+        ctx, kept = build_context(QUESTION, _chunks())
     finally:
         server.shutdown()
         server.server_close()
@@ -74,8 +74,8 @@ def test_t9_estimate_alone_would_overflow(configure):
     configure("default", provider="openai_compat", base_url="http://127.0.0.1:9/v1", max_context_tokens=1100)
     from gateway import domain
     from gateway.context import build_context
-    ctx, _, _ = build_context(QUESTION, [], _chunks())
-    assert _true_total(domain.get_domain()["system_prompt"], ctx) > 1100
+    ctx, _ = build_context(QUESTION, _chunks())
+    assert _true_total(domain.instruction(), ctx) > 1100
 
 
 def test_t9_chars_per_token_from_config(configure):

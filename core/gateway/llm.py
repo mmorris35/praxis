@@ -5,7 +5,7 @@ import requests
 import yaml
 from pathlib import Path
 
-from .domain import get_domain
+from .domain import instruction
 
 _config = None
 
@@ -68,8 +68,9 @@ def _tokenizer_count(url: str, text: str) -> int:
 
 
 def user_message(question: str, context: str) -> str:
-    """The user turn: the profile's context_header over the passages, then the question."""
-    return f"## {get_domain()['context_header']}\n\n{context}\n\n## Question\n\n{question}"
+    """The user turn: the retrieved passages, then the user's question verbatim.
+    Nothing else goes in: no lessons, refinements, wiki pages or examples."""
+    return f"## Sources\n\n{context}\n\n## Question\n\n{question}"
 
 
 def _api_key(provider: str, cfg: dict) -> str:
@@ -126,5 +127,6 @@ async def complete(user: str, system: str = None, max_tokens: int = None) -> str
 
 
 async def chat(question: str, context: str) -> str:
-    """Answer a question from context, with the domain's system prompt."""
-    return await complete(user_message(question, context), system=get_domain()["system_prompt"])
+    """Answer a question from the passages. The prompt is exactly three things:
+    the fixed instruction (system), the passages, and the question."""
+    return await complete(user_message(question, context), system=instruction())

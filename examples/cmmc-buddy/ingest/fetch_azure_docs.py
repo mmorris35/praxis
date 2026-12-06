@@ -12,6 +12,7 @@ from urllib.error import HTTPError
 import chromadb
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 from core.gateway.rag import LocalEmbeddingFunction
+from core.ingest.guard import add_chunks
 
 CHROMA_DIR = Path(__file__).parent.parent / "data" / "chroma"
 SAVE_DIR = Path("/tmp/praxis-azure-fetched")
@@ -117,7 +118,8 @@ def main():
             file_count += 1
             for i, chunk in enumerate(chunk_text(content)):
                 cid = re.sub(r'[^a-zA-Z0-9_.-]', '_', f"{name}_{fpath}_{i}")[:200]
-                all_chunks.append({"id": cid, "text": chunk, "source": name, "file": fpath})
+                all_chunks.append({"id": cid, "text": chunk, "source": name, "file": fpath,
+                                   "source_url": f"https://github.com/{REPO}/blob/{BRANCH}/{fpath}"})
             if file_count % 50 == 0:
                 print(f"  Fetched {file_count} files, {len(all_chunks)} chunks so far...")
             time.sleep(0.05)  # gentle rate limit
@@ -141,10 +143,11 @@ def main():
     bs = 500
     for i in range(0, len(all_chunks), bs):
         batch = all_chunks[i:i+bs]
-        col.add(
+        add_chunks(
+            col,
             ids=[c["id"] for c in batch],
             documents=[c["text"] for c in batch],
-            metadatas=[{"source": c["source"], "file": c["file"]} for c in batch],
+            metadatas=[{"source": c["source"], "file": c["file"], "source_url": c["source_url"]} for c in batch],
         )
         print(f"  Indexed {min(i+bs, len(all_chunks))}/{len(all_chunks)}")
 

@@ -24,12 +24,12 @@ class TestCLIHelp:
         assert result.exit_code == 0
         assert "--output" in result.output
         assert "--collection" in result.output
-        assert "--no-feedback" in result.output
+        assert "--no-feedback" not in result.output
 
     def test_update_help(self, runner):
         result = runner.invoke(wiki, ["update", "--help"])
         assert result.exit_code == 0
-        assert "--no-feedback" in result.output
+        assert "--no-feedback" not in result.output
 
     def test_export_help(self, runner):
         result = runner.invoke(wiki, ["export", "--help"])

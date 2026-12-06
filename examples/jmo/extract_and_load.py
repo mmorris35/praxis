@@ -3,9 +3,18 @@
 
 import os
 import re
+import sys
 import pymupdf
 import chromadb
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from core.ingest.guard import add_chunks
+from download import SOURCES as DOWNLOADS
+
+# Where each PDF was downloaded from (download.py); every chunk records it,
+# with the chunk's first page, as source_url.
+PDF_URLS = {f"{d['name']}.pdf": d["url"] for d in DOWNLOADS}
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 PDF_DIR = DATA_DIR / "pdfs"
@@ -178,6 +187,11 @@ def chunk_pages(pages: list[dict], source_meta: dict, target_tokens: int = 600) 
     return chunks
 
 
+def with_source_url(chunks: list[dict], pdf_url: str) -> list[dict]:
+    """Record on each chunk the PDF's download URL at the chunk's first page."""
+    return [{**c, "source_url": f"{pdf_url}#page={c['start_page']}"} for c in chunks]
+
+
 def main():
     print("=" * 60)
     print("Mortgage Guidelines — Extract, Chunk & Load")
@@ -195,7 +209,7 @@ def main():
         pages = extract_pages(pdf_path)
         print(f"   Extracted {len(pages)} pages")
 
-        chunks = chunk_pages(pages, meta)
+        chunks = with_source_url(chunk_pages(pages, meta), PDF_URLS[pdf_name])
         print(f"   Created {len(chunks)} chunks")
 
         # Stats
@@ -237,7 +251,8 @@ def main():
     batch_size = 100
     for i in range(0, len(all_chunks), batch_size):
         batch = all_chunks[i:i + batch_size]
-        collection.add(
+        add_chunks(
+            collection,
             ids=[f"chunk_{i + j}" for j in range(len(batch))],
             documents=[c["text"] for c in batch],
             metadatas=[{
@@ -247,6 +262,7 @@ def main():
                 "section": c["section"],
                 "start_page": c["start_page"],
                 "end_page": c["end_page"],
+                "source_url": c["source_url"],
             } for c in batch],
         )
         print(f"   Loaded {min(i + batch_size, len(all_chunks))}/{len(all_chunks)} chunks")

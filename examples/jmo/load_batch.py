@@ -5,7 +5,8 @@ import sys
 import json
 import chromadb
 from pathlib import Path
-from extract_and_load import extract_pages, chunk_pages, SOURCES, PDF_DIR
+from extract_and_load import extract_pages, chunk_pages, with_source_url, SOURCES, PDF_DIR, PDF_URLS
+from core.ingest.guard import add_chunks
 
 CHROMA_DIR = Path(__file__).parent.parent / "data" / "chroma"
 
@@ -19,7 +20,7 @@ def load_one(pdf_name: str, meta: dict, offset: int):
     pages = extract_pages(pdf_path)
     print(f"   {len(pages)} pages extracted")
 
-    chunks = chunk_pages(pages, meta)
+    chunks = with_source_url(chunk_pages(pages, meta), PDF_URLS[pdf_name])
     print(f"   {len(chunks)} chunks created")
 
     # Show section distribution
@@ -38,7 +39,8 @@ def load_one(pdf_name: str, meta: dict, offset: int):
     batch_size = 50
     for i in range(0, len(chunks), batch_size):
         batch = chunks[i:i + batch_size]
-        col.add(
+        add_chunks(
+            col,
             ids=[f"chunk_{offset + i + j}" for j in range(len(batch))],
             documents=[c["text"] for c in batch],
             metadatas=[{
@@ -48,6 +50,7 @@ def load_one(pdf_name: str, meta: dict, offset: int):
                 "section": c["section"],
                 "start_page": c["start_page"],
                 "end_page": c["end_page"],
+                "source_url": c["source_url"],
             } for c in batch],
         )
         print(f"   Loaded {min(i + batch_size, len(chunks))}/{len(chunks)}")
