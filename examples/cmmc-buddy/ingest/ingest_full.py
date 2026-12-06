@@ -2,7 +2,13 @@
 """Full ingest of the OSCAL catalogs in data/structured (one chunk per control).
 
 Every chunk records where its text was published (source_url) and the copy in
-this repository it was read from (source_copy)."""
+this repository it was read from (source_copy).
+
+NIST SP 800-171 Rev 3 is reference only: CMMC Level 2 assesses against Rev 2,
+which is loaded from NIST's PDFs with `praxis ingest pdf --domain cmmc` (see the
+README). Rev 3 chunks are labeled "800-171 Rev 3" and keep Rev 3's own ids as
+published (03.01.01), so an exact-ID lookup for a Rev 2 id (3.1.1) never pins
+Rev 3 text."""
 import json
 import re
 import sys
@@ -17,7 +23,7 @@ CHROMA_DIR = Path(__file__).parent.parent / "data" / "chroma"
 
 SOURCES = {
     "800-53-rev5.json": {"name": "NIST SP 800-53 Rev 5", "short": "800-53"},
-    "800-171-rev3.json": {"name": "NIST SP 800-171 Rev 3", "short": "800-171"},
+    "800-171-rev3.json": {"name": "NIST SP 800-171 Rev 3", "short": "800-171 Rev 3", "ids": "published"},
     "csf-2.0.json": {"name": "NIST CSF 2.0", "short": "CSF-2.0"},
     "fedramp-high.json": {"name": "FedRAMP HIGH Baseline", "short": "FedRAMP-HIGH"},
 }
@@ -56,6 +62,13 @@ def normalize_id(oscal_id):
         return '.'.join(str(int(p)) for p in match.groups())
     return None
 
+def published_id(control):
+    """The control's id as the catalog publishes it (its sort-id, e.g. 03.01.01)."""
+    for prop in control.get("props", []):
+        if prop.get("name") == "sort-id":
+            return prop["value"]
+    return None
+
 def extract_prose(parts):
     if not parts: return ""
     texts = []
@@ -71,7 +84,10 @@ def extract_controls(data, source_info):
     def process_control(control, family_id="", family_title=""):
         ctrl_id = control.get("id", "").upper()
         title = control.get("title", "")
-        trad_id = normalize_id(ctrl_id) or ctrl_id
+        if source_info.get("ids") == "published":
+            trad_id = published_id(control) or ctrl_id
+        else:
+            trad_id = normalize_id(ctrl_id) or ctrl_id
         
         parts = [f"Control {trad_id}: {title}"]
         if family_title:
@@ -103,6 +119,18 @@ def extract_controls(data, source_info):
             process_control(control, group.get("id", "").upper(), group.get("title", ""))
     
     return chunks
+
+def metadata(c) -> dict:
+    """The index metadata of a chunk; control_id is what the exact-ID rule matches."""
+    return {
+        "source": c["source"],
+        "source_url": c["source_url"],
+        "source_copy": c["source_copy"],
+        "section": c["control_id"],
+        "control_id": c["control_id"],
+        "control_title": c["control_title"],
+        "family": c["family"],
+    }
 
 def main():
     all_chunks = []
@@ -136,15 +164,7 @@ def main():
             collection,
             ids=[c["id"] for c in batch],
             documents=[c["text"] for c in batch],
-            metadatas=[{
-                "source": c["source"],
-                "source_url": c["source_url"],
-                "source_copy": c["source_copy"],
-                "section": c["control_id"],
-                "control_id": c["control_id"],
-                "control_title": c["control_title"],
-                "family": c["family"],
-            } for c in batch],
+            metadatas=[metadata(c) for c in batch],
         )
         print(f"  Batch {i//batch_size + 1}: {len(batch)} indexed")
     

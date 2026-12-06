@@ -13,31 +13,31 @@ cases:
   - id: q01
     question: "What does NIST SP 800-171 control 3.13.11 require?"
     expect:
-      - any: [{source: "800-171", section: "3.13.11"}]
+      - any: [{source: "800-171 Rev 2", section: "3.13.11"}]
   - id: q02
     question: "How often must audit logs be reviewed under 3.3.5 or AU-6?"
     expect:
-      - any: [{source: "800-171", section: "3.3.5"}, {source: "800-53", section: "AU-6"}]
+      - any: [{source: "800-171 Rev 2", section: "3.3.5"}, {source: "800-53", section: "AU-6"}]
   - id: q03
     question: "What does control 3.1.12 say about remote access sessions?"
     expect:
-      - any: [{source: "800-171", section: "3.1.12"}]
+      - any: [{source: "800-171 Rev 2", section: "3.1.12"}]
   - id: q04
     question: "What is required for multifactor authentication under 3.5.3?"
     expect:
-      - any: [{source: "800-171", section: "3.5.3"}]
+      - any: [{source: "800-171 Rev 2", section: "3.5.3"}]
   - id: q05
     question: "What does 3.1.8 require about unsuccessful logon attempts?"
     expect:
-      - any: [{source: "800-171", section: "3.1.8"}]
+      - any: [{source: "800-171 Rev 2", section: "3.1.8"}]
   - id: q06
     question: "What does control 3.4.6 (least functionality) require?"
     expect:
-      - any: [{source: "800-171", section: "3.4.6"}]
+      - any: [{source: "800-171 Rev 2", section: "3.4.6"}]
   - id: q07
     question: "What evidence would an assessor examine for 3.13.11 cryptographic protection?"
     expect:
-      - any: [{source: "800-171", section: "3.13.11"}]
+      - any: [{source: "800-171 Rev 2", section: "3.13.11"}]
   - id: q08
     question: "Which Microsoft Graph endpoint lists the roles assigned to a user?"
     expect:
@@ -66,21 +66,21 @@ cases:
   - id: q11
     question: "What does 3.8.3 require before media containing CUI is disposed of or reused?"
     expect:
-      - any: [{source: "800-171", section: "3.8.3"}]
+      - any: [{source: "800-171 Rev 2", section: "3.8.3"}]
   - id: q12
     question: "What does control 3.14.1 require about system flaws?"
     expect:
-      - any: [{source: "800-171", section: "3.14.1"}]
+      - any: [{source: "800-171 Rev 2", section: "3.14.1"}]
   - id: q13
     question: "How do 3.1.1 and 3.1.2 differ?"
     expect:
-      - any: [{source: "800-171", section: "3.1.1"}]
-      - any: [{source: "800-171", section: "3.1.2"}]
+      - any: [{source: "800-171 Rev 2", section: "3.1.1"}]
+      - any: [{source: "800-171 Rev 2", section: "3.1.2"}]
   - id: q14
     question: "Compare 3.13.8 and 3.13.11: what does each protect?"
     expect:
-      - any: [{source: "800-171", section: "3.13.8"}]
-      - any: [{source: "800-171", section: "3.13.11"}]
+      - any: [{source: "800-171 Rev 2", section: "3.13.8"}]
+      - any: [{source: "800-171 Rev 2", section: "3.13.11"}]
   - id: q15
     question: "Write a PowerShell command to list all Entra ID users with their last sign-in time."
     expect:

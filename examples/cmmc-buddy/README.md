@@ -8,12 +8,34 @@ A Praxis implementation for CMMC Level 2 compliance assessment.
 | Source | Controls | File |
 |--------|----------|------|
 | NIST 800-53 Rev 5 | 1,196 | `800-53-rev5.json` |
-| NIST 800-171 Rev 3 | 130 | `800-171-rev3.json` |
+| NIST 800-171 Rev 3 (reference) | 130 | `800-171-rev3.json` |
 | NIST CSF 2.0 | 219 | `csf-2.0.json` |
 | FedRAMP HIGH | 410 | `fedramp-high.json` |
 | **Total** | **1,955** | |
 
 All data sourced from official NIST OSCAL repositories.
+
+### NIST SP 800-171 Rev 2 (what CMMC Level 2 assesses)
+CMMC Level 2 assesses against NIST SP 800-171 **Rev 2**, whose numbering and
+wording differ from Rev 3. Rev 2 and its assessment procedures (SP 800-171A)
+are loaded from NIST's PDFs into `cmmc-guidelines` with `praxis ingest pdf
+--domain cmmc`, one chunk per requirement with `control_id` = the Rev 2 id
+(`3.1.1`). Run it **after** `ingest_full`, which deletes and rebuilds
+`cmmc-guidelines`:
+
+```bash
+praxis ingest pdf NIST.SP.800-171r2.pdf --collection cmmc-guidelines --domain cmmc \
+  --label "800-171 Rev 2" \
+  --source-url https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-171r2.pdf
+praxis ingest pdf NIST.SP.800-171a.pdf --collection cmmc-guidelines --domain cmmc \
+  --label "800-171A" \
+  --source-url https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-171a.pdf
+```
+
+Rev 3 stays in the index as reference only: its chunks are labeled
+`800-171 Rev 3` and carry Rev 3's own ids as published (`03.01.01`), so a
+question about `3.1.1` pins only Rev 2 text by exact ID, and a question about
+`03.01.01` pins the Rev 3 control.
 
 ### Vendor documentation
 Fetched from public repositories by the scripts in `ingest/` (Microsoft Graph
@@ -57,6 +79,7 @@ export CMMC_EXPERT_KEY="a-long-random-key"   # enables refinements for review
 
 # Ingest data (requires Ollama with nomic-embed-text)
 python -m ingest.ingest_full
+# then NIST SP 800-171 Rev 2 and 800-171A from NIST's PDFs (see above)
 
 # Run
 uvicorn gateway.main:app --host 0.0.0.0 --port 8081
@@ -99,9 +122,14 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 ### Official NIST OSCAL
 - https://github.com/usnistgov/oscal-content
-- NIST SP 800-53, 800-171, CSF. The copies in `data/structured` are identical to
+- NIST SP 800-53 Rev 5, 800-171 Rev 3 (reference), CSF 2.0. The copies in `data/structured` are identical to
   that repository at commit `bc8a528`; each chunk's `source_url` names the
   published file there and `source_copy` names the copy in this repository.
+
+### NIST SP 800-171 Rev 2 and 800-171A (PDF)
+- https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-171r2.pdf
+- https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-171a.pdf
+- Each chunk's `source_url` is the PDF URL with `#page=N`, plus the file's sha256.
 
 ### FedRAMP
 - `fedramp-high.json` came from GSA/fedramp-automation, which no longer resolves;
