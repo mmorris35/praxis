@@ -59,16 +59,16 @@ cd core && PRAXIS_VERTICAL=jmo uvicorn gateway.main:app --host 127.0.0.1 --port 
 - "Gift fund documentation requirements for conventional?"
 - "How do I calculate rental income from a departing residence?"
 
-## Legacy loaders
-`extract_and_load.py` and `load_batch.py` are this folder's own ingest path (section-aware ~600-token chunks
-into a separate store, collection `guidelines`). The vertical reads `jmo-guidelines` in core's store, so they don't
-feed it. They stay until a measured comparison of their chunking against Praxis's page chunks decides which wins;
-the loser is retired, so there is one ingest path.
+## One ingest path
+jmo's own loaders (extract_and_load.py, load_batch.py, download.py) were retired in XOS P1d. Measured on the 17
+cases in verticals/jmo/cases.yaml with the same retrieval: Praxis page chunks 14/17 and jmo's section-aware
+~600-token chunks 14/17, with the same misses and nearly the same chunk size (2,157 vs 2,212 characters). The one
+thing lost is jmo's section-heading label on each chunk. The source URLs live once, in verticals/jmo/sources.tsv.
 
 ## Architecture
 
 Same three-layer Praxis pattern as CMMC-Buddy:
-- **Layer 1**: PDF guidelines → section-based chunks → ChromaDB
+- **Layer 1**: PDF guidelines → page chunks (`praxis ingest pdf`) → ChromaDB
 - **Layer 2**: Expert translation (needed)
 - **Layer 3**: refinements recorded for review (ready)
 
