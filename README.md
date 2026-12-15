@@ -438,7 +438,7 @@ cp config/gateway.yaml.template config/gateway.yaml
 # Edit with your API keys
 
 # Ingest & run (every source the vertical lists, through one writer)
-praxis ingest vertical cmmc --extra <your overlay, or a header-only .tsv for public sources only>
+praxis ingest vertical cmmc --extra <your overlay.tsv>   # or --public-only, for the public rows alone
 uvicorn gateway.main:app --host 0.0.0.0 --port 8081
 ```
 

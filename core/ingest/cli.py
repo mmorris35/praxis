@@ -46,8 +46,10 @@ def pdf(file: Path, collection: str, source_url: str, domain_id: str, label: str
               help="Distribution allowed to provide source plugins (also PRAXIS_SOURCE_PLUGINS); repeatable.")
 @click.option("--skip", "skip", multiple=True, help="Source name to leave out, by name; repeatable.")
 @click.option("--allow-unconfirmed", is_flag=True, help="Ingest rows whose licence is 'unconfirmed'.")
+@click.option("--public-only", is_flag=True,
+              help="Build only the public rows of a vertical that requires an overlay, on purpose (said in the output).")
 @click.option("--dry-run", is_flag=True, help="Check and list the plan; write nothing.")
-def vertical(vertical: str, extra, allow_plugins, skip, allow_unconfirmed, dry_run):
+def vertical(vertical: str, extra, allow_plugins, skip, allow_unconfirmed, public_only, dry_run):
     """Ingest every source a vertical lists (verticals/<id>/sources.tsv), through one writer."""
     import os
     from core.gateway.domain import load_domain
@@ -57,7 +59,9 @@ def vertical(vertical: str, extra, allow_plugins, skip, allow_unconfirmed, dry_r
 
     os.environ["PRAXIS_VERTICAL"] = vertical
     kw = dict(extra=list(extra), allow_plugins=tuple(allow_plugins), skip=tuple(skip),
-              allow_unconfirmed=allow_unconfirmed)
+              allow_unconfirmed=allow_unconfirmed, public_only=public_only)
+    if public_only:
+        click.echo(f"PUBLIC-ONLY build of {vertical}: overlay rows are not in this store (--public-only)", err=True)
     try:
         if dry_run:
             for row, adapter in sources.plan(vertical, **kw):

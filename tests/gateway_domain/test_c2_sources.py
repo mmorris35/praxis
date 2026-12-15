@@ -220,12 +220,17 @@ def test_c2_oscal_row_checks(tmp_path, monkeypatch):
 
 
 def test_c2_cmmc_requires_its_overlay(tmp_path):
-    """W2 for cmmc: a public-only build is refused unless asked for, explicitly, with a header-only overlay."""
+    """W2 for cmmc: no overlay, or an overlay with no rows, is refused; public-only is a named flag, never a
+    dummy file, and can't be combined with an overlay."""
     with pytest.raises(sources.SourceError, match="requires a source overlay"):
         sources.plan("cmmc")
-    empty = tmp_path / "public-only.tsv"
+    empty = tmp_path / "empty.tsv"
     empty.write_text("name\turl\tlicence\ttype\n")
-    assert [r["name"] for r, _ in sources.plan("cmmc", extra=[empty])] == [
+    with pytest.raises(sources.SourceError, match="an empty overlay is no overlay"):
+        sources.plan("cmmc", extra=[empty])
+    with pytest.raises(sources.SourceError, match="--public-only and --extra together"):
+        sources.plan("cmmc", extra=[empty], public_only=True)
+    assert [r["name"] for r, _ in sources.plan("cmmc", public_only=True)] == [
         "800-53", "800-171 Rev 3", "CSF-2.0", "FedRAMP-HIGH"]
 
 

@@ -130,16 +130,25 @@ def _refuse_duplicates(tagged: list[tuple[Path, dict]]) -> None:
 
 
 def plan(vertical: str, extra: list = (), allow_plugins: tuple = (), skip: tuple = (),
-         allow_unconfirmed: bool = False) -> list[tuple[dict, object]]:
-    """[(row, adapter)] for a vertical, every refusal raised before anything is written."""
+         allow_unconfirmed: bool = False, public_only: bool = False) -> list[tuple[dict, object]]:
+    """[(row, adapter)] for a vertical, every refusal raised before anything is written. A vertical that declares
+    ingest.requires_overlay needs overlay rows (an overlay with none is no overlay), or public_only, said on
+    purpose; never both."""
     import yaml
     vdir = ROOT / "verticals" / vertical
     cfg = yaml.safe_load((vdir / "gateway.yaml").read_text(encoding="utf-8")) or {}
-    if (cfg.get("ingest") or {}).get("requires_overlay") and not extra:
-        raise SourceError(f"vertical {vertical!r} requires a source overlay (ingest.requires_overlay) and none was "
-                          f"given (--extra): refused, so a partial store is never built silently")
+    if public_only and extra:
+        raise SourceError("--public-only and --extra together: a build is public-only or it has an overlay; refused")
     files = [vdir / "sources.tsv"] + [Path(p) for p in extra]
     tagged = [(f, r) for f in files for r in read_rows(f)]
+    if (cfg.get("ingest") or {}).get("requires_overlay") and not public_only:
+        if not extra:
+            raise SourceError(f"vertical {vertical!r} requires a source overlay (ingest.requires_overlay) and none "
+                              f"was given (--extra): refused, so a partial store is never built silently; "
+                              f"--public-only builds the public rows alone, on purpose")
+        if not any(f != files[0] for f, _ in tagged):
+            raise SourceError(f"vertical {vertical!r} requires a source overlay, and the overlay given has no rows "
+                              f"({', '.join(str(p) for p in extra)}): an empty overlay is no overlay; refused")
     _refuse_duplicates(tagged)
     rows = [r for _, r in tagged]
     adapters = registry(allow_plugins)

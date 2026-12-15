@@ -377,7 +377,7 @@ MUTANTS = [
         "id": "S4",
         "what": "a vertical that requires an overlay is ingested without one, silently",
         "file": "core/ingest/sources.py",
-        "old": '    if (cfg.get("ingest") or {}).get("requires_overlay") and not extra:\n',
+        "old": '    if (cfg.get("ingest") or {}).get("requires_overlay") and not public_only:\n',
         "new": "    if False:\n",
         "twins": ["test_c2_requires_overlay_refused_without_extra"],
     },
@@ -445,6 +445,14 @@ MUTANTS = [
         "file": "verticals/cmmc/gateway.yaml",
         "old": "  requires_overlay: true\n",
         "new": "  requires_overlay: false\n",
+        "twins": ["test_c2_cmmc_requires_its_overlay"],
+    },
+    {
+        "id": "S13",
+        "what": "an overlay with no rows satisfies requires_overlay (a dummy file waives W2)",
+        "file": "core/ingest/sources.py",
+        "old": "        if not any(f != files[0] for f, _ in tagged):\n",
+        "new": "        if False:\n",
         "twins": ["test_c2_cmmc_requires_its_overlay"],
     },
 ]
