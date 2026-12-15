@@ -41,6 +41,24 @@ def pdf(file: Path, collection: str, source_url: str, domain_id: str, label: str
 @ingest.command()
 @click.argument("vertical")
 @click.option("--extra", "extra", multiple=True, type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="An overlay sources.tsv; repeatable.")
+@click.option("--skip", "skip", multiple=True, help="Source name to leave out, by name; repeatable.")
+def fetch(vertical: str, extra, skip):
+    """Clone every `docs` row of a vertical at its pinned commit (PRAXIS_DOCS_CACHE), safely: sparse, no
+    submodules, no LFS, no symlinks written. Third-party content: ingest checks it again before reading."""
+    from core.ingest import docs, sources
+    try:
+        rows = sources.fetch_rows(vertical, list(extra), tuple(skip))
+        for k, row in enumerate(rows, 1):
+            clone = docs.fetch(row)
+            click.echo(f"{k} of {len(rows)} fetched: {row['name']} at {row['commit'][:12]} -> {clone}")
+    except ValueError as e:
+        raise click.ClickException(str(e)) from None
+
+
+@ingest.command()
+@click.argument("vertical")
+@click.option("--extra", "extra", multiple=True, type=click.Path(exists=True, dir_okay=False, path_type=Path),
               help="An overlay sources.tsv (e.g. a private one); repeatable.")
 @click.option("--allow-plugin", "allow_plugins", multiple=True,
               help="Distribution allowed to provide source plugins (also PRAXIS_SOURCE_PLUGINS); repeatable.")

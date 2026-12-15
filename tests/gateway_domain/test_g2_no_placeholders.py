@@ -35,7 +35,7 @@ def hits(files, root=ROOT):
 def test_g2_no_placeholder_or_credential_literals():
     files = indexable_files()
     rel = {f.relative_to(ROOT).as_posix() for f in files}
-    assert "examples/cmmc-buddy/ingest/ingest_msgraph.py" in rel
+    assert "core/ingest/docs.py" in rel
     assert "examples/cmmc-buddy/data/structured/800-53-rev5.json" in rel
     assert hits(files) == []
 

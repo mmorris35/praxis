@@ -4,8 +4,9 @@
 #
 # A case is a hit when every entry in `expect` is satisfied within the top k
 # retrieved chunks. An entry is satisfied by any one of its `any` alternatives;
-# an alternative matches a chunk when every key it gives (source, section, id)
-# equals the chunk's.
+# an alternative matches a chunk when every key it gives (source, section, id,
+# file) equals the chunk's. Docs answers are matched by document (source + file),
+# not by chunk id, so a change of chunker doesn't move the bar (XOS C2c).
 #
 # Run against a Chroma store with tests/retrieval/hit_at_k.py (see its --help).
 k: 4
@@ -42,27 +43,19 @@ cases:
     question: "Which Microsoft Graph endpoint lists the roles assigned to a user?"
     expect:
       - any:
-          - {id: "graph-v1.0-user-list-memberof-0"}
-          - {id: "graph-v1.0-user-list-approleassignments-0"}
-          - {id: "graph-v1.0-rbacapplication-list-roleassignments-0"}
-          - {id: "graph-v1.0-rbacapplication-list-roleassignments-1"}
-          - {id: "graph-v1.0-rbacapplication-list-roleassignments-2"}
-          - {id: "graph-v1.0-rbacapplication-list-roleassignments-3"}
-          - {id: "graph-v1.0-rbacapplication-list-roleassignments-4"}
+          - {source: "msgraph-v1.0", file: "api-reference/v1.0/api/user-list-memberof.md"}
+          - {source: "msgraph-v1.0", file: "api-reference/v1.0/api/user-list-approleassignments.md"}
+          - {source: "msgraph-v1.0", file: "api-reference/v1.0/api/rbacapplication-list-roleassignments.md"}
   - id: q09
     question: "What does the CISA SCuBA baseline say about legacy authentication in Entra ID?"
     expect:
       - any:
-          - {id: "cisa-scuba_PowerShell_ScubaGear_baselines_aad.md_8"}
-          - {id: "cisa-scuba_PowerShell_ScubaGear_baselines_aad.md_9"}
+          - {source: "cisa-scuba", file: "PowerShell/ScubaGear/baselines/aad.md"}
   - id: q10
     question: "What is the Microsoft Graph endpoint for listing conditional access policies?"
     expect:
       - any:
-          - {id: "graph-v1.0-conditionalaccessroot-list-policies-0"}
-          - {id: "graph-v1.0-conditionalaccessroot-list-policies-1"}
-          - {id: "graph-v1.0-conditionalaccessroot-list-policies-2"}
-          - {id: "graph-v1.0-conditionalaccessroot-list-policies-3"}
+          - {source: "msgraph-v1.0", file: "api-reference/v1.0/api/conditionalaccessroot-list-policies.md"}
   - id: q11
     question: "What does 3.8.3 require before media containing CUI is disposed of or reused?"
     expect:
@@ -85,12 +78,8 @@ cases:
     question: "Write a PowerShell command to list all Entra ID users with their last sign-in time."
     expect:
       - any:
-          - {id: "graph-v1.0-user-list-2"}
-          - {id: "graph-v1.0-user-list-15"}
-          - {id: "graph-beta-user-list-2"}
-          - {id: "graph-beta-user-list-8"}
-          - {id: "graph-beta-user-list-9"}
-          - {id: "graph-beta-user-list-20"}
+          - {source: "msgraph-v1.0", file: "api-reference/v1.0/api/user-list.md"}
+          - {source: "msgraph-beta", file: "api-reference/beta/api/user-list.md"}
   - id: q16
     question: "Give a KQL query for failed sign-ins in the last 24 hours in Sentinel."
     expect:
