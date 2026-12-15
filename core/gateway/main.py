@@ -114,6 +114,21 @@ HONEYPOT_PATHS = {
 # /api/correct is refused: nobody unauthenticated can write the review file.
 EXPERT_KEY = os.environ.get(get_domain()["expert_key_env"], "")
 
+# 4b. Who may ask (server.api_key_file) and the vertical's outage policy, both gateway.yaml data read once at
+# startup; a bad key file stops the gateway here (XOS P5a). One check for both answer endpoints.
+from gateway import access
+from gateway.llm import _load_config as _gateway_config
+CHAT_KEY = access.load_chat_key(_gateway_config())
+ON_PRAXIS_OUTAGE = access.outage_policy(_gateway_config())
+
+
+def _refuse_unkeyed(request: Request, path: str):
+    """A 401 before anything else runs when the vertical sets a key and the caller didn't send it; else None."""
+    if CHAT_KEY and not access.bearer_ok(request.headers.get("authorization"), CHAT_KEY):
+        security_log.warning(f"UNKEYED path={path} ip={request.client.host if request.client else 'unknown'}")
+        return JSONResponse(status_code=401, content={"error": "unauthorized"})
+    return None
+
 
 def review_path() -> Path:
     """Where refinements go for review: review.path in gateway.yaml (relative to
@@ -223,11 +238,13 @@ def search_config() -> list[str]:
 async def health():
     # status stays "ok" (monitors read it); a mismatch is named in its own field and in the log
     return {"status": "ok", "name": get_domain()["name"], "version": "0.2.0",
-            "search_config_mismatches": search_config()}
+            "search_config_mismatches": search_config(), "on_praxis_outage": ON_PRAXIS_OUTAGE}
 
 
 @app.post("/api/chat")
 async def api_chat(req: ChatRequest, request: Request):
+    if (refused := _refuse_unkeyed(request, "/api/chat")) is not None:
+        return refused
     client_ip = request.client.host if request.client else "unknown"
 
     # Rate limit
@@ -264,6 +281,7 @@ async def api_chat(req: ChatRequest, request: Request):
             "response": response,
             "sources": sources,
             "uncited_dropped": dropped,
+            "on_praxis_outage": ON_PRAXIS_OUTAGE,
         }
     except Exception as e:
         traceback.print_exc()
@@ -310,6 +328,8 @@ async def api_refine(req: RefinementRequest, request: Request):
 
 @app.post("/v1/chat/completions")
 async def openai_compat(req: CompletionRequest, request: Request):
+    if (refused := _refuse_unkeyed(request, "/v1/chat/completions")) is not None:
+        return refused
     client_ip = request.client.host if request.client else "unknown"
 
     if not _check_rate_limit(client_ip, "chat", RATE_CHAT):
