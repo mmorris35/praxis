@@ -414,6 +414,15 @@ MUTANTS = [
         "twins": ["test_c2_adapter_targeting_another_source_refused_and_it_survives",
                   "test_c2_mismatched_chunk_refused_before_any_delete"],
     },
+    {
+        "id": "S9",
+        "what": "duplicate row names and files across sources.tsv and overlays pass (a second row replaces the first)",
+        "file": "core/ingest/sources.py",
+        "old": "    _refuse_duplicates(tagged)\n",
+        "new": "",
+        "twins": ["test_c2_duplicate_name_across_overlay_refused_before_any_write",
+                  "test_c2_one_file_under_two_rows_refused"],
+    },
 ]
 
 IGNORE = shutil.ignore_patterns(".git", ".venv", "venv", "__pycache__", ".pytest_cache", "logs")

@@ -90,6 +90,24 @@ def read_rows(path: Path) -> list[dict]:
     return rows
 
 
+def _refuse_duplicates(tagged: list[tuple[Path, dict]]) -> None:
+    """A row's name is its replace scope, so a reused name would make the second row silently replace the first's
+    chunks; one file under two rows gives both the same chunk ids (Bilby B2). Both refused across every file,
+    skipped rows included, before anything is written."""
+    for key, label in (("name", "name"), ("file", "file")):
+        seen = {}
+        for f, r in tagged:
+            value = (r.get(key) or "").strip()
+            if not value:
+                continue
+            value = str((ROOT / value).resolve()) if key == "file" else value
+            if value in seen:
+                (f0, r0) = seen[value]
+                raise SourceError(f"duplicate source {label} {r.get(key).strip()!r}: row {r0['name']!r} in {f0} and "
+                                  f"row {r['name']!r} in {f}: refused, so one row never replaces another's chunks")
+            seen[value] = (f, r)
+
+
 def plan(vertical: str, extra: list = (), allow_plugins: tuple = (), skip: tuple = (),
          allow_unconfirmed: bool = False) -> list[tuple[dict, object]]:
     """[(row, adapter)] for a vertical, every refusal raised before anything is written."""
@@ -99,7 +117,10 @@ def plan(vertical: str, extra: list = (), allow_plugins: tuple = (), skip: tuple
     if (cfg.get("ingest") or {}).get("requires_overlay") and not extra:
         raise SourceError(f"vertical {vertical!r} requires a source overlay (ingest.requires_overlay) and none was "
                           f"given (--extra): refused, so a partial store is never built silently")
-    rows = read_rows(vdir / "sources.tsv") + [r for p in extra for r in read_rows(Path(p))]
+    files = [vdir / "sources.tsv"] + [Path(p) for p in extra]
+    tagged = [(f, r) for f in files for r in read_rows(f)]
+    _refuse_duplicates(tagged)
+    rows = [r for _, r in tagged]
     adapters = registry(allow_plugins)
     out = []
     for r in rows:

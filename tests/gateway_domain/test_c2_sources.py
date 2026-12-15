@@ -170,6 +170,28 @@ def test_c2_mismatched_chunk_refused_before_any_delete(tmp_path, monkeypatch):
     assert _kept(col) == ["o-0", "o-1"] and "n1-old" in col.rows
 
 
+def test_c2_duplicate_name_across_overlay_refused_before_any_write(tmp_path, monkeypatch):
+    """B2: an overlay row reusing a public row's name is refused, naming both files; nothing is written."""
+    _eps(monkeypatch, FakeEP("notes", "p", GoodPlugin))
+    _vertical(tmp_path, monkeypatch, [("n1", "https://example.org/n", "public", "notes", "")])
+    overlay = tmp_path / "private.tsv"
+    overlay.write_text("name\turl\tlicence\ttype\nn1\thttps://example.org/p\tprivate\tnotes\n")
+    col = MemoryCollection()
+    _other_source_chunks(col)
+    with pytest.raises(sources.SourceError, match=r"duplicate source name 'n1'.*sources\.tsv.*private\.tsv"):
+        sources.ingest_vertical("t", lambda c: col, "kb", None, extra=[overlay], allow_plugins=("p",))
+    assert sorted(col.rows) == ["o-0", "o-1"]
+
+
+def test_c2_one_file_under_two_rows_refused(tmp_path, monkeypatch):
+    """Two pdf rows naming one file would write the same chunk ids (sha-based): refused, naming both rows."""
+    _eps(monkeypatch)
+    _vertical(tmp_path, monkeypatch, [("a", "https://example.org/a.pdf", "public", "pdf", "docs/x.pdf"),
+                                      ("b", "https://example.org/b.pdf", "public", "pdf", "docs/../docs/x.pdf")])
+    with pytest.raises(sources.SourceError, match=r"duplicate source file 'docs/\.\./docs/x\.pdf': row 'a'.*row 'b'"):
+        sources.plan("t")
+
+
 def test_c2_progress_counts_rows(tmp_path, monkeypatch):
     _eps(monkeypatch, FakeEP("notes", "p", GoodPlugin))
     _vertical(tmp_path, monkeypatch, [("n1", "https://example.org/n", "public", "notes", ""),
