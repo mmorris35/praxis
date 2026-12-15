@@ -90,19 +90,22 @@ Start the MCP server as a subprocess of your editor:
 ### Shared instance (streamable-HTTP) — for a team
 
 Run the server on a shared host. The HTTP transport exposes `knowledge_search`
-only and binds `127.0.0.1` by default; pass `--host` to listen elsewhere (put it
-behind your own authentication):
+only, binds `127.0.0.1` by default (pass `--host` to listen elsewhere), and
+answers only callers that send its bearer token. It refuses to start without a
+token file: a regular file owned by you, mode 0600, not empty.
 
 ```bash
-praxis mcp http --port 8790 --host 0.0.0.0
+umask 077 && openssl rand -hex 32 > ~/.config/praxis/mcp.token
+praxis mcp http --port 8790 --token-file ~/.config/praxis/mcp.token   # or PRAXIS_MCP_TOKEN_FILE
 ```
 
-Then configure each editor to connect:
+Then configure each editor to connect, sending the token:
 
 ```json
 {
   "mcpServers": {
-    "praxis": { "type": "streamableHttp", "url": "http://your-host:8790/mcp" }
+    "praxis": { "type": "streamableHttp", "url": "http://your-host:8790/mcp",
+                "headers": { "Authorization": "Bearer <the token>" } }
   }
 }
 ```

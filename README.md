@@ -267,8 +267,8 @@ the index. The HTTP transport exposes `knowledge_search` only and binds
 # stdio transport (Claude Code, local editors): all tools
 praxis mcp stdio
 
-# streamable-HTTP transport: knowledge_search only, loopback by default
-praxis mcp http --port 8790
+# streamable-HTTP transport: knowledge_search only, loopback by default, bearer token required
+praxis mcp http --port 8790 --token-file ~/.config/praxis/mcp.token
 ```
 
 ### Claude Code integration
