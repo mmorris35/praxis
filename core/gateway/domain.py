@@ -30,7 +30,8 @@ FIELDS = (
     "exact_id",          # list of exact-ID rules, see _check_exact_id
 )
 # Optional: chunking, requirement_id, regions (how `praxis ingest pdf` chunks
-# a document), see check_chunking.
+# a document), see check_chunking; no_citation_message (the answer when no
+# sentence of the model's reply cites a passage, see cite.py).
 # Prompt text a profile may not set: the prompt is the one instruction, the
 # passages and the question, the same for every domain.
 PROMPT_FIELDS = ("system_prompt", "context_header")

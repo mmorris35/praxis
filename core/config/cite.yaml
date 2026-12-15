@@ -1,0 +1,5 @@
+# Data for the citation check (core/gateway/cite.py). Abbreviations whose full stop never ends a sentence,
+# compared case-insensitively against the word before the stop ("Rev. 2", "e.g. a key", "No. 5", "Sec. 3").
+abbreviations: [rev, e.g, i.e, no, nos, sec, secs, vol, vols, fig, figs, vs, etc, cf, al, approx, ch, art, para,
+                pp, p, dr, mr, mrs, ms, inc, ltd, co, corp, jan, feb, mar, apr, jun, jul, aug, sep, sept, oct, nov,
+                dec, u.s, u.k, st, ave, dept, est, min, max, no.]

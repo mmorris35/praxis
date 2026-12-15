@@ -129,3 +129,12 @@ async def chat(question: str, context: str) -> str:
     """Answer a question from the passages. The prompt is exactly three things:
     the fixed instruction (system), the passages, and the question."""
     return await complete(user_message(question, context), system=instruction())
+
+
+async def answer(question: str, context: str, n_sources: int) -> tuple[str, int]:
+    """THE answer path: the model's full reply, then the citation check (cite.py). Every endpoint answers
+    through here; returns (checked answer, sentences dropped)."""
+    from .cite import check
+    from .domain import get_domain
+    reply = await chat(question, context)
+    return check(reply, n_sources, get_domain().get("no_citation_message", ""))

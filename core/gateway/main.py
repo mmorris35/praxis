@@ -17,7 +17,7 @@ if env_file.exists():
             os.environ.setdefault(k.strip(), v.strip())
 
 from gateway.rag import retrieve, extract_sources
-from gateway.llm import chat, check_config
+from gateway.llm import answer, check_config
 from gateway import review
 from gateway.domain import get_domain
 from gateway.context import build_context
@@ -30,6 +30,7 @@ get_domain()
 LOG_DIR = Path(__file__).parent.parent / "logs"
 LOG_DIR.mkdir(exist_ok=True)
 security_log = logging.getLogger("praxis.security")
+cite_log = logging.getLogger("praxis.cite")  # dropped-sentence counts per answer (no answer text)
 security_log.setLevel(logging.INFO)
 _handler = logging.FileHandler(LOG_DIR / "security.log")
 _handler.setFormatter(logging.Formatter("%(asctime)s | %(message)s"))
@@ -240,11 +241,13 @@ async def api_chat(req: ChatRequest, request: Request):
         context, chunks = build_context(req.message, chunks)
         sources = extract_sources(chunks)
 
-        response = await chat(req.message, context)
+        response, dropped = await answer(req.message, context, len(chunks))
+        cite_log.info(f"CITE path=/api/chat sources={len(chunks)} dropped={dropped}")
 
         return {
             "response": response,
             "sources": sources,
+            "uncited_dropped": dropped,
         }
     except Exception as e:
         traceback.print_exc()
@@ -307,9 +310,10 @@ async def openai_compat(req: CompletionRequest, request: Request):
         return JSONResponse(status_code=400, content={"error": "invalid_request"})
 
     chunks = retrieve(user_msg)
-    context, _ = build_context(user_msg, chunks)
+    context, chunks = build_context(user_msg, chunks)
 
-    response = await chat(user_msg, context)
+    response, dropped = await answer(user_msg, context, len(chunks))
+    cite_log.info(f"CITE path=/v1/chat/completions sources={len(chunks)} dropped={dropped}")
 
     return {
         "id": f"chatcmpl-{uuid.uuid4().hex[:8]}",

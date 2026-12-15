@@ -70,7 +70,7 @@ def test_g3_core_prompt_has_no_lesson_refinement_or_wiki(configure, monkeypatch,
         monkeypatch.setattr(main, "EXPERT_KEY", "k1")
         monkeypatch.setattr(rag, "_get_collection", lambda name=None: FakeCollection())
         monkeypatch.setattr(rag, "_rerank", lambda q, chunks, k: chunks[:k])
-        fake = FakeAnthropic()
+        fake = FakeAnthropic(text="fake answer [1].")  # cited, so the P2 check keeps it
         monkeypatch.setattr(llm, "_make_client", lambda p, c: fake)
 
         body = main.RefinementRequest(question=QUESTION, refinement=REFINEMENT, key="k1")
@@ -83,7 +83,7 @@ def test_g3_core_prompt_has_no_lesson_refinement_or_wiki(configure, monkeypatch,
 
     assert saved["status"] == "recorded"  # recorded for review...
     assert [r["refinement"] for r in _records(review_file)] == [REFINEMENT]
-    assert out["response"] == "fake answer" and "amp_lessons_used" not in out
+    assert out["response"] == "fake answer [1]." and "amp_lessons_used" not in out
     assert len(fake.calls) == 2
     for call in fake.calls:  # ...and never read back into a prompt
         _assert_clean(call["system"], call["messages"][0]["content"])
