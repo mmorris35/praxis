@@ -263,6 +263,30 @@ MUTANTS = [
         "new": "praxis ingest pdf NIST.SP.800-171r2.pdf --collection cmmc-guidelines ",
         "twins": ["test_i2_r1_ingest_full_rebuild_keeps_rev2"],
     },
+    {
+        "id": "V1",
+        "what": "the vertical id check is dropped (path traversal into PRAXIS_VERTICAL)",
+        "file": "core/gateway/domain.py",
+        "old": "    if not VERTICAL_ID.match(vid):\n",
+        "new": "    if False:\n",
+        "twins": ["test_v1_bad_id_refused"],
+    },
+    {
+        "id": "V2",
+        "what": "PRAXIS_VERTICAL is ignored (core config always)",
+        "file": "core/gateway/domain.py",
+        "old": '    path = VERTICALS_DIR / vid / "gateway.yaml" if vid else CONFIG_DIR / "gateway.yaml"\n',
+        "new": '    path = CONFIG_DIR / "gateway.yaml"\n',
+        "twins": ["test_v1_jmo_selects_vertical_files"],
+    },
+    {
+        "id": "V3",
+        "what": "a second copy of the gateway.yaml path comes back (llm.py)",
+        "file": "core/gateway/llm.py",
+        "old": "        with open(gateway_config_path()) as f:  # the one resolver (verticals or core), domain.py\n",
+        "new": '        with open(Path(__file__).parent.parent / "config" / "gateway.yaml") as f:\n',
+        "twins": ["test_v1_gateway_path_decided_in_one_place"],
+    },
 ]
 
 IGNORE = shutil.ignore_patterns(".git", ".venv", "venv", "__pycache__", ".pytest_cache", "logs")

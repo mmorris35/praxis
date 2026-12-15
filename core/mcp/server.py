@@ -107,6 +107,7 @@ def ingest_documents(
     import hashlib
 
     from core.gateway.rag import LocalEmbeddingFunction, _load_config
+    from core.gateway.domain import gateway_config_path
     from core.ingest.guard import add_chunks, file_source_url
 
     ALLOWED_EXTENSIONS = {".md", ".txt", ".json", ".yaml", ".yml", ".html", ".htm",
@@ -207,7 +208,7 @@ def ingest_documents(
     all_collections = [cfg.get("collection", "")]
     all_collections.extend(cfg.get("extra_collections", []))
     if collection not in all_collections:
-        cfg_path = Path(__file__).parent.parent / "config" / "gateway.yaml"
+        cfg_path = gateway_config_path()  # the one resolver (verticals or core), core/gateway/domain.py
         with open(cfg_path) as f:
             raw_cfg = yaml.safe_load(f)
         if "extra_collections" not in raw_cfg["rag"]:
@@ -244,6 +245,7 @@ def delete_collection(collection: str) -> dict:
     import yaml
     from pathlib import Path
     from core.gateway.rag import _load_config
+    from core.gateway.domain import gateway_config_path
 
     cfg = _load_config()["rag"]
 
@@ -259,7 +261,7 @@ def delete_collection(collection: str) -> dict:
         return {"error": True, "message": f"Failed to delete collection: {e}"}
 
     # Remove from gateway.yaml
-    cfg_path = Path(__file__).parent.parent / "config" / "gateway.yaml"
+    cfg_path = gateway_config_path()  # the one resolver (verticals or core), core/gateway/domain.py
     with open(cfg_path) as f:
         raw_cfg = yaml.safe_load(f)
     extras = raw_cfg["rag"].get("extra_collections", [])
