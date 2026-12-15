@@ -145,7 +145,7 @@ class TestTransports:
 
     @pytest.mark.parametrize("case, err", [("none", "needs --token-file"), ("missing", "does not exist"),
                                            ("open", "readable by group or others"), ("empty", "is empty"),
-                                           ("link", "not a regular file"), ("dir", "not a regular file")])
+                                           ("link", "without following a link"), ("dir", "not a regular file")])
     def test_http_refuses_to_start_without_a_good_token_file(self, monkeypatch, tmp_path, case, err):
         from click.testing import CliRunner
         import core.mcp.cli as cli

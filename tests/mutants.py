@@ -651,17 +651,17 @@ MUTANTS = [
     {
         "id": "T2",
         "what": "P5a: a token file readable by group or others is accepted",
-        "file": "core/mcp/cli.py",
-        "old": "    if st.st_mode & 0o077:\n",
+        "file": "core/gateway/access.py",
+        "old": "        if st.st_mode & 0o077:\n",
         "new": "    if False:\n",
         "twins": ["test_http_refuses_to_start_without_a_good_token_file"],
     },
     {
         "id": "T3",
         "what": "P5a: an empty token file is accepted",
-        "file": "core/mcp/cli.py",
-        "old": "    if not token:\n        raise click.ClickException(f\"token file {p} is empty: refused\")\n",
-        "new": "",
+        "file": "core/gateway/access.py",
+        "old": "    if not secret:\n",
+        "new": "    if False:\n",
         "twins": ["test_http_refuses_to_start_without_a_good_token_file"],
     },
     {
@@ -675,9 +675,9 @@ MUTANTS = [
     {
         "id": "T5",
         "what": "P5a: a token file that is a link is followed",
-        "file": "core/mcp/cli.py",
-        "old": "    if not stat.S_ISREG(st.st_mode):\n",
-        "new": "    if False:\n",
+        "file": "core/gateway/access.py",
+        "old": "        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)\n",
+        "new": "        fd = os.open(path, os.O_RDONLY)\n",
         "twins": ["test_http_refuses_to_start_without_a_good_token_file"],
     },
     {
@@ -702,7 +702,7 @@ MUTANTS = [
         "file": "core/gateway/access.py",
         "old": "        if st.st_mode & 0o077:\n",
         "new": "        if False:\n",
-        "twins": ["test_p5a_bad_key_file_stops_the_gateway"],
+        "twins": ["test_p5a_bad_key_file_stops_the_gateway", "test_http_refuses_to_start_without_a_good_token_file"],
     },
     {
         "id": "K4",
@@ -743,6 +743,22 @@ MUTANTS = [
         "old": '            seen[key]["refs"].append(n)\n',
         "new": "            pass\n",
         "twins": ["test_p5a_sources_carry_the_chunk_numbers_the_answer_cites"],
+    },
+    {
+        "id": "H1",
+        "what": "the gateway's search-config check waits for the first health poll instead of running at startup",
+        "file": "core/gateway/main.py",
+        "old": "openapi_url=None, lifespan=_lifespan)",
+        "new": "openapi_url=None)",
+        "twins": ["test_search_config_is_checked_and_logged_at_startup"],
+    },
+    {
+        "id": "H2",
+        "what": "a route that answers (retrieval or the model) runs without the key check",
+        "file": "core/gateway/main.py",
+        "old": '    if (refused := _refuse_unkeyed(request, "/api/chat")) is not None:\n        return refused\n',
+        "new": "",
+        "twins": ["test_every_route_that_answers_checks_the_key_first"],
     },
 ]
 

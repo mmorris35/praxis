@@ -185,3 +185,44 @@ def test_p5a_sources_carry_the_chunk_numbers_the_answer_cites(configure, monkeyp
     by_doc = {s["source"]: s["refs"] for s in out["sources"]}
     assert by_doc == {"800-171 Rev 2": [1, 2], "800-53": [3]}
     assert "[3]" in out["response"]  # [3] is 800-53, whose refs say 3, not position 2 in the deduplicated list
+
+
+def test_search_config_is_checked_and_logged_at_startup(configure, monkeypatch, caplog):
+    """Bilby (ef key N1): the check runs and logs at boot, not at the first /api/health poll."""
+    import logging
+    from fastapi.testclient import TestClient
+    main = keyed_main(configure, monkeypatch)
+    import gateway.rag as rag
+    monkeypatch.setattr(rag, "search_config_mismatches", lambda: ["kb: ef_search 100, gateway.yaml says 500"])
+    try:
+        with caplog.at_level(logging.WARNING, logger="praxis.security"), TestClient(main.app):
+            pass  # startup and shutdown only; no request is made
+        assert main._search_config == ["kb: ef_search 100, gateway.yaml says 500"]
+        assert any("SEARCH_CONFIG_MISMATCH kb" in r.getMessage() for r in caplog.records)
+    finally:
+        sys.modules.pop("gateway.main", None)
+
+
+def test_every_route_that_answers_checks_the_key_first(configure, monkeypatch):
+    """Bilby (P5a v2 note): any route whose handler reaches retrieval or the model calls _refuse_unkeyed before
+    it, so a third answering endpoint added later can't skip the key. Positive control included."""
+    import inspect
+    import re
+    main = keyed_main(configure, monkeypatch)
+    sys.modules.pop("gateway.main", None)
+
+    def offenders(handlers):
+        out = []
+        for name, src in handlers:
+            reach = [m.start() for m in re.finditer(r"\b(retrieve|answer|build_context)\(", src)]
+            if reach:
+                gate = src.find("_refuse_unkeyed(")
+                if gate < 0 or gate > min(reach):
+                    out.append(name)
+        return out
+
+    handlers = [(r.path, inspect.getsource(r.endpoint)) for r in main.app.routes if hasattr(r, "endpoint")]
+    answering = [p for p, src in handlers if re.search(r"\b(retrieve|answer)\(", src)]
+    assert sorted(answering) == ["/api/chat", "/v1/chat/completions"]  # today's answering routes, found by source
+    assert offenders(handlers) == []
+    assert offenders([("/new", "async def h(req):\n    chunks = retrieve(req.q)\n")]) == ["/new"]

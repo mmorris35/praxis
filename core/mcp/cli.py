@@ -29,27 +29,13 @@ def stdio():
 def read_token(path) -> str:
     """The bearer token from a file that is a regular file (not a link), owned by this user, with no group or
     other permissions, and not empty. Anything else is refused by name: the server never starts without it."""
-    import os
-    import stat
-    from pathlib import Path
     if not path:
         raise click.ClickException("the HTTP server needs --token-file (or PRAXIS_MCP_TOKEN_FILE): refused")
-    p = Path(path)
+    from core.gateway.access import AccessError, read_secret_file  # one reader for every secret file
     try:
-        st = os.lstat(p)
-    except FileNotFoundError:
-        raise click.ClickException(f"token file {p} does not exist: refused") from None
-    if not stat.S_ISREG(st.st_mode):
-        raise click.ClickException(f"token file {p} is not a regular file (a link or a directory?): refused")
-    if st.st_uid != os.geteuid():
-        raise click.ClickException(f"token file {p} is not owned by this user: refused")
-    if st.st_mode & 0o077:
-        raise click.ClickException(f"token file {p} is readable by group or others (mode {oct(st.st_mode & 0o777)}); "
-                                   f"chmod 600 it: refused")
-    token = p.read_text(encoding="utf-8").strip()
-    if not token:
-        raise click.ClickException(f"token file {p} is empty: refused")
-    return token
+        return read_secret_file(path, "token file")
+    except AccessError as e:
+        raise click.ClickException(str(e)) from None
 
 
 @mcp.command()
