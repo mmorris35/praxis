@@ -36,3 +36,40 @@ def pdf(file: Path, collection: str, source_url: str, domain_id: str, label: str
     reqs = sum(1 for m in metas if "control_id" in m)
     click.echo(f"{file.name}: {len(metas)} chunks ({reqs} requirement, {len(metas) - reqs} page) "
                f"into {collection!r}, sha256 {metas[0]['source_sha256'] if metas else '-'}")
+
+
+@ingest.command()
+@click.argument("vertical")
+@click.option("--extra", "extra", multiple=True, type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="An overlay sources.tsv (e.g. a private one); repeatable.")
+@click.option("--allow-plugin", "allow_plugins", multiple=True,
+              help="Distribution allowed to provide source plugins (also PRAXIS_SOURCE_PLUGINS); repeatable.")
+@click.option("--skip", "skip", multiple=True, help="Source name to leave out, by name; repeatable.")
+@click.option("--allow-unconfirmed", is_flag=True, help="Ingest rows whose licence is 'unconfirmed'.")
+@click.option("--dry-run", is_flag=True, help="Check and list the plan; write nothing.")
+def vertical(vertical: str, extra, allow_plugins, skip, allow_unconfirmed, dry_run):
+    """Ingest every source a vertical lists (verticals/<id>/sources.tsv), through one writer."""
+    import os
+    from core.gateway.domain import load_domain
+    from core.ingest.pdf import open_collection
+    from core.ingest import sources
+    import yaml
+
+    os.environ["PRAXIS_VERTICAL"] = vertical
+    kw = dict(extra=list(extra), allow_plugins=tuple(allow_plugins), skip=tuple(skip),
+              allow_unconfirmed=allow_unconfirmed)
+    try:
+        if dry_run:
+            for row, adapter in sources.plan(vertical, **kw):
+                click.echo(f"would ingest {row['name']} (type {row['type']}, licence {row['licence']})")
+            return
+        cfg = yaml.safe_load((sources.ROOT / "verticals" / vertical / "gateway.yaml").read_text()) or {}
+        chroma_path = str(Path(__file__).parent.parent / cfg["rag"]["chroma_path"])
+        sources.ingest_vertical(
+            vertical, lambda c: open_collection(chroma_path, c), cfg["rag"]["collection"],
+            load_domain(cfg["domain"])["chunking"],
+            progress=lambda k, n, name, c: click.echo(f"{k} of {n} rows done: {name} ({c} chunks)"), **kw)
+    except ValueError as e:  # SourceError is a ValueError; so are the writer's refusals
+        raise click.ClickException(str(e)) from None
+    for name in skip:
+        click.echo(f"skipped by name: {name}")

@@ -18,7 +18,7 @@ stays with its page.
 import hashlib
 from pathlib import Path
 
-from core.ingest.guard import add_chunks
+from core.ingest.guard import replace_chunks
 
 
 def file_sha256(path) -> str:
@@ -103,10 +103,9 @@ def chunk_pages(pages: list[str], chunking: dict | None, sha256: str = "", filen
     return chunks
 
 
-def ingest_pdf(col, path, collection: str, source_url: str, chunking: dict | None = None,
-               label: str | None = None) -> list[dict]:
-    """Chunk one PDF and write it to `col` (re-ingesting a file replaces its
-    chunks). Returns the chunk metadata written."""
+def pdf_chunks(path, collection: str, source_url: str, chunking: dict | None = None,
+               label: str | None = None) -> tuple[list, list, list]:
+    """Chunk one PDF: (ids, documents, metadatas), each chunk's source = label or the file name. Writes nothing."""
     source_url = (source_url or "").strip()
     if not source_url.startswith(("https://", "http://")) or "#" in source_url:
         raise ValueError("refusing to ingest a PDF without --source-url: give the document's official "
@@ -124,9 +123,15 @@ def ingest_pdf(col, path, collection: str, source_url: str, chunking: dict | Non
         ids.append(f"{collection}_{sha256[:16]}_{i}")
         docs.append(c["text"])
         metas.append(meta)
-    col.delete(where={"source_sha256": sha256})
-    for b in range(0, len(ids), 50):
-        add_chunks(col, ids[b:b + 50], docs[b:b + 50], metas[b:b + 50], upsert=True)
+    return ids, docs, metas
+
+
+def ingest_pdf(col, path, collection: str, source_url: str, chunking: dict | None = None,
+               label: str | None = None) -> list[dict]:
+    """Chunk one PDF and write it to `col` (re-ingesting a file replaces its
+    chunks). Returns the chunk metadata written."""
+    ids, docs, metas = pdf_chunks(path, collection, source_url, chunking, label)
+    replace_chunks(col, file_sha256(path), ids, docs, metas, field="source_sha256")
     return metas
 
 
