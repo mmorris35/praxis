@@ -69,17 +69,28 @@ def status(resp):
     return getattr(resp, "status_code", 200)
 
 
+def http_both(main, auth):
+    """Both answering endpoints through the app (middleware, router, dependency), as a caller sees them."""
+    from fastapi.testclient import TestClient
+    headers = {"authorization": auth} if auth else {}
+    with TestClient(main.app) as c:
+        chat = c.post("/api/chat", json={"message": "What does 3.1.1 require?"}, headers=headers)
+        compat = c.post("/v1/chat/completions", headers=headers,
+                        json={"messages": [{"role": "user", "content": "What does 3.1.1 require?"}]})
+    return chat, compat
+
+
 def test_p5a_key_set_both_endpoints_refuse_before_anything_runs(configure, monkeypatch, tmp_path):
     main = keyed_main(configure, monkeypatch, {"api_key_file": str(keyfile(tmp_path))})
     try:
         for auth in (None, "Bearer wrong", "the-key", "Basic the-key"):
-            chat, compat = both(main, auth)
-            assert (status(chat), status(compat)) == (401, 401), auth
+            chat, compat = http_both(main, auth)
+            assert (chat.status_code, compat.status_code) == (401, 401), auth
         assert main._fake.calls == []  # the model was never called on a 401
-        chat, compat = both(main, "Bearer the-key")
+        chat, compat = http_both(main, "Bearer the-key")
         # the same citation check on both endpoints (the uncited sentence is dropped)
-        assert chat["response"] == "Access is limited [1]." and chat["uncited_dropped"] == 1
-        assert compat["choices"][0]["message"]["content"] == "Access is limited [1]."
+        assert chat.json()["response"] == "Access is limited [1]." and chat.json()["uncited_dropped"] == 1
+        assert compat.json()["choices"][0]["message"]["content"] == "Access is limited [1]."
         assert len(main._fake.calls) == 2
     finally:
         sys.modules.pop("gateway.main", None)
@@ -203,26 +214,35 @@ def test_search_config_is_checked_and_logged_at_startup(configure, monkeypatch, 
         sys.modules.pop("gateway.main", None)
 
 
-def test_every_route_that_answers_checks_the_key_first(configure, monkeypatch):
-    """Bilby (P5a v2 note): any route whose handler reaches retrieval or the model calls _refuse_unkeyed before
-    it, so a third answering endpoint added later can't skip the key. Positive control included."""
+def test_every_route_that_answers_is_behind_the_key_dependency(configure, monkeypatch, tmp_path):
+    """Bilby (hardening key 46f7f9b0): the key check is a dependency of answer_router, so no handler on it can
+    skip it, whatever it calls. Behavioural: every route on the router answers 401 without the key and retrieval
+    never runs. Structural: retrieval and the model are reached only from handlers on that router (a route added
+    elsewhere fails), with a positive control."""
     import inspect
     import re
-    main = keyed_main(configure, monkeypatch)
-    sys.modules.pop("gateway.main", None)
+    from fastapi.testclient import TestClient
+    main = keyed_main(configure, monkeypatch, {"api_key_file": str(keyfile(tmp_path))})
+    import gateway.rag as rag
+    reached = []
+    monkeypatch.setattr(rag, "retrieve", lambda *a, **k: reached.append(1) or [])
+    monkeypatch.setattr(main, "retrieve", lambda *a, **k: reached.append(1) or [])
+    try:
+        on_router = {r.path for r in main.answer_router.routes}
+        assert on_router == {"/api/chat", "/v1/chat/completions"}
+        with TestClient(main.app) as c:
+            for path in sorted(on_router):
+                for auth in ({}, {"authorization": "Bearer wrong"}):
+                    assert c.post(path, json={}, headers=auth).status_code == 401, (path, auth)
+        assert reached == [] and main._fake.calls == []
 
-    def offenders(handlers):
-        out = []
-        for name, src in handlers:
-            reach = [m.start() for m in re.finditer(r"\b(retrieve|answer|build_context)\(", src)]
-            if reach:
-                gate = src.find("_refuse_unkeyed(")
-                if gate < 0 or gate > min(reach):
-                    out.append(name)
-        return out
+        def offenders(handlers):
+            return [path for path, src, routed in handlers
+                    if re.search(r"\b(retrieve|answer|build_context)\(", src) and not routed]
 
-    handlers = [(r.path, inspect.getsource(r.endpoint)) for r in main.app.routes if hasattr(r, "endpoint")]
-    answering = [p for p, src in handlers if re.search(r"\b(retrieve|answer)\(", src)]
-    assert sorted(answering) == ["/api/chat", "/v1/chat/completions"]  # today's answering routes, found by source
-    assert offenders(handlers) == []
-    assert offenders([("/new", "async def h(req):\n    chunks = retrieve(req.q)\n")]) == ["/new"]
+        handlers = [(r.path, inspect.getsource(r.endpoint), r.path in on_router)
+                    for r in main.app.routes if hasattr(r, "endpoint")]
+        assert offenders(handlers) == []
+        assert offenders([("/new", "async def h(req):\n    chunks = retrieve(req.q)\n", False)]) == ["/new"]
+    finally:
+        sys.modules.pop("gateway.main", None)
