@@ -78,9 +78,8 @@ export ANTHROPIC_API_KEY="your-key"
 export CMMC_EXPERT_KEY="a-long-random-key"   # enables refinements for review
 
 # Ingest the OSCAL catalogs: the rows of verticals/cmmc/sources.tsv (type oscal), from the repo root.
-# cmmc requires its source overlay (--extra); a public-only build passes a header-only overlay on purpose.
-printf 'name\turl\tlicence\ttype\n' > public-only.tsv
-praxis ingest vertical cmmc --extra public-only.tsv
+# cmmc requires its source overlay (--extra <overlay.tsv>); --public-only builds the public rows alone, and says so.
+praxis ingest vertical cmmc --public-only
 # NIST SP 800-171 Rev 2 and 800-171A from NIST's PDFs, into nist-800-171r2 (see above)
 
 # Run (core's gateway serves the vertical; loopback by default)
