@@ -91,7 +91,41 @@ def vertical(vertical: str, extra, allow_plugins, skip, allow_unconfirmed, publi
             vertical, lambda c: open_collection(chroma_path, c), cfg["rag"]["collection"],
             load_domain(cfg["domain"])["chunking"],
             progress=lambda k, n, name, c: click.echo(f"{k} of {n} rows done: {name} ({c} chunks)"), **kw)
+        _search_config(vertical, cfg, chroma_path, list(extra))
     except ValueError as e:  # SourceError is a ValueError; so are the writer's refusals
         raise click.ClickException(str(e)) from None
     for name in skip:
         click.echo(f"skipped by name: {name}")
+
+
+def _search_config(vertical: str, cfg: dict, chroma_path: str, extra: list) -> None:
+    """Apply the vertical's rag.ef_search (gateway.yaml, the one source of truth) to every collection it serves
+    (rag.collection + extra_collections) or writes (sources rows), read back; the gateway only checks it."""
+    from core.ingest import sources
+    from core.ingest.pdf import apply_search_config
+    rag = cfg.get("rag") or {}
+    if rag.get("ef_search") is None:
+        return
+    vdir = sources.ROOT / "verticals" / vertical
+    written = [(r.get("collection") or "").strip() or rag["collection"]
+               for f in [vdir / "sources.tsv", *map(Path, extra)] if f.is_file() for r in sources.read_rows(f)]
+    for line in apply_search_config(chroma_path, [rag["collection"], *rag.get("extra_collections", []), *written],
+                                    rag["ef_search"]):
+        click.echo(f"search config: {line}")
+
+
+@ingest.command("search-config")
+@click.argument("vertical")
+@click.option("--extra", "extra", multiple=True, type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help="An overlay sources.tsv whose collections are set too; repeatable.")
+def search_config(vertical: str, extra):
+    """Apply the vertical's rag.ef_search to its store without re-ingesting (e.g. a store moved or copied)."""
+    from core.ingest import sources
+    import yaml
+    cfg = yaml.safe_load((sources.ROOT / "verticals" / vertical / "gateway.yaml").read_text()) or {}
+    if (cfg.get("rag") or {}).get("ef_search") is None:
+        raise click.ClickException(f"vertical {vertical!r} sets no rag.ef_search in gateway.yaml: nothing to apply")
+    try:
+        _search_config(vertical, cfg, str(Path(__file__).parent.parent / cfg["rag"]["chroma_path"]), list(extra))
+    except ValueError as e:
+        raise click.ClickException(str(e)) from None

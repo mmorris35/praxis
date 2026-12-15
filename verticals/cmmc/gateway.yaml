@@ -11,6 +11,10 @@ rag:
   # a whole collection
   extra_collections: [nist-800-171r2]
   top_k: 12
+  # HNSW search recall. At Chroma's default (100) 3 of 4 identical builds missed case q15; 300 and up matched
+  # the exact read on 4 of 4 (13/16, top-4 overlap 1.000), with no time cost. 500 = the lowest such + one step.
+  # Set by `praxis ingest` (vertical, search-config) and read back; the gateway only checks it (XOS ef follow-up).
+  ef_search: 500
   chroma_path: ./data/chroma
 
 llm:

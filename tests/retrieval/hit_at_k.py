@@ -64,7 +64,10 @@ class ExactCollection:
             parts.append(np.asarray(g["embeddings"], dtype=np.float32))
         self.vectors = np.vstack(parts) if parts else np.zeros((0, 0), dtype=np.float32)
         cfg = getattr(col, "configuration_json", None) or {}
-        self.space = (cfg.get("hnsw") or {}).get("space") or (col.metadata or {}).get("hnsw:space") or "l2"
+        self.space = (cfg.get("hnsw") or {}).get("space") or (col.metadata or {}).get("hnsw:space")
+        if self.space not in ("l2", "cosine", "ip"):
+            raise ValueError(f"{getattr(col, 'name', '?')}: distance space {self.space!r} unknown (no hnsw space in "
+                             f"its configuration or metadata): refused, never guessed")
 
     def distances(self, qv):
         np, v = self._np, self.vectors
@@ -74,7 +77,10 @@ class ExactCollection:
             return 1 - v @ qv
         return ((v - qv) ** 2).sum(axis=1)
 
-    def query(self, query_texts, n_results=10, **_):
+    def query(self, query_texts, n_results=10, **kwargs):
+        if kwargs:
+            raise TypeError(f"ExactCollection.query: {', '.join(sorted(kwargs))} not supported; refused, so a filter "
+                            f"is never silently dropped")
         np = self._np
         out = {"ids": [], "documents": [], "metadatas": [], "distances": []}
         for text in query_texts:
