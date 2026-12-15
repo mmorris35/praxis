@@ -264,18 +264,24 @@ def format_context(chunks: list[dict]) -> str:
 
 
 def extract_sources(chunks: list[dict]) -> list[dict]:
-    seen = set()
+    """One entry per distinct (source, section, url), in first-seen order. `refs` lists the [Source n] numbers
+    format_context gave the chunks it covers (n = position in `chunks`, from 1), so a caller can show the
+    numbers the answer cites; the list itself is deduplicated and must never be renumbered 1..m."""
+    seen = {}
     sources = []
-    for c in chunks:
+    for n, c in enumerate(chunks, 1):
         key = (c.get("source", ""), c.get("control_id", c.get("section", "")), c.get("source_url", ""))
-        if key not in seen:
-            seen.add(key)
-            sources.append({
-                "source": c.get("source", ""),
-                "section": c.get("control_id", c.get("section", "")),
-                "control_id": c.get("control_id", ""),
-                "control_title": c.get("control_title", ""),
-                "source_url": c.get("source_url", ""),
-                "page": "",
-            })
+        if key in seen:
+            seen[key]["refs"].append(n)
+            continue
+        seen[key] = {
+            "source": c.get("source", ""),
+            "section": c.get("control_id", c.get("section", "")),
+            "control_id": c.get("control_id", ""),
+            "control_title": c.get("control_title", ""),
+            "source_url": c.get("source_url", ""),
+            "page": "",
+            "refs": [n],
+        }
+        sources.append(seen[key])
     return sources

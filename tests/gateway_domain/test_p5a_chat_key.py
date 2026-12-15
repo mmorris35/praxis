@@ -148,3 +148,40 @@ def test_p5a_outage_policy_is_served_and_checked(configure, monkeypatch):
     from gateway.access import AccessError
     with pytest.raises(AccessError, match="on_praxis_outage must be one of"):
         keyed_main(configure, monkeypatch, outage="maybe")
+
+
+class ThreeChunks:
+    """Chunks 1 and 2 share a section; chunk 3 is another document. Deduplication must not renumber chunk 3."""
+
+    def get(self, ids=None, where=None):
+        return {"ids": [], "documents": [], "metadatas": []}
+
+    def query(self, query_texts, n_results):
+        a = {"source": "800-171 Rev 2", "control_id": "3.1.1", "source_url": "https://example.org/r2.pdf#page=10"}
+        b = {"source": "800-53", "control_id": "AC-2", "source_url": "https://example.org/53.json"}
+        return {"ids": [["c1", "c2", "c3"]], "documents": [["Part one.", "Part two.", "Account management."]],
+                "metadatas": [[a, a, b]], "distances": [[0.1, 0.2, 0.3]]}
+
+
+def test_p5a_sources_carry_the_chunk_numbers_the_answer_cites(configure, monkeypatch):
+    """Bilby W2: the answer cites [Source n] by chunk; the source list is deduplicated, so each entry carries
+    its chunk numbers (refs) and nobody renumbers it 1..m."""
+    from gateway.rag import extract_sources, format_context
+    chunks = [{"source": "s", "section": "1", "source_url": "u1", "text": "x"},
+              {"source": "s", "section": "1", "source_url": "u1", "text": "y"},
+              {"source": "t", "section": "2", "source_url": "u2", "text": "z"}]
+    assert [s["refs"] for s in extract_sources(chunks)] == [[1, 2], [3]]
+    assert "[Source 3] t" in format_context(chunks)  # the number the refs name is the one the model saw
+    main = keyed_main(configure, monkeypatch)
+    import gateway.rag as rag
+    monkeypatch.setattr(rag, "_get_collection", lambda name=None: ThreeChunks())
+    from gateway import llm
+    from conftest import FakeAnthropic
+    monkeypatch.setattr(llm, "_make_client", lambda p, c: FakeAnthropic(text="Accounts are managed [3]. Access is limited [1]."))
+    try:
+        out = asyncio.run(main.api_chat(main.ChatRequest(message="What does 3.1.1 require?"), req()))
+    finally:
+        sys.modules.pop("gateway.main", None)
+    by_doc = {s["source"]: s["refs"] for s in out["sources"]}
+    assert by_doc == {"800-171 Rev 2": [1, 2], "800-53": [3]}
+    assert "[3]" in out["response"]  # [3] is 800-53, whose refs say 3, not position 2 in the deduplicated list

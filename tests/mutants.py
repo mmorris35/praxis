@@ -736,6 +736,14 @@ MUTANTS = [
         "new": '    return hmac.compare_digest(',
         "twins": ["test_p5a_key_set_both_endpoints_refuse_before_anything_runs"],
     },
+    {
+        "id": "K8",
+        "what": "P5a/W2: a deduplicated source loses the chunk numbers it covers (refs renumbered 1..m)",
+        "file": "core/gateway/rag.py",
+        "old": '            seen[key]["refs"].append(n)\n',
+        "new": "            pass\n",
+        "twins": ["test_p5a_sources_carry_the_chunk_numbers_the_answer_cites"],
+    },
 ]
 
 IGNORE = shutil.ignore_patterns(".git", ".venv", "venv", "__pycache__", ".pytest_cache", "logs")
