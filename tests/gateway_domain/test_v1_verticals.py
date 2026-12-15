@@ -1,0 +1,73 @@
+"""V1: a vertical is data. PRAXIS_VERTICAL selects verticals/<id>/; unset keeps core/config/gateway.yaml.
+The gateway.yaml path is decided in one place (domain.gateway_config_path)."""
+
+import csv
+import subprocess
+
+import pytest
+import yaml
+
+from conftest import ROOT
+
+
+def test_v1_unset_uses_core_config():
+    from gateway import domain
+    assert domain.gateway_config_path() == domain.CONFIG_DIR / "gateway.yaml"
+
+
+def test_v1_jmo_selects_vertical_files(monkeypatch):
+    from gateway import domain
+    monkeypatch.setenv("PRAXIS_VERTICAL", "jmo")
+    path = domain.gateway_config_path()
+    assert path == ROOT / "verticals" / "jmo" / "gateway.yaml"
+    cfg = yaml.safe_load(path.read_text())
+    assert cfg["domain"] == "jmo" and cfg["rag"]["collection"] == "jmo-guidelines"
+    profile = domain.load_domain("jmo")
+    assert profile["name"] == "JMO" and profile["exact_id"] == []
+
+
+def test_v1_other_domain_still_from_core(monkeypatch):
+    from gateway import domain
+    monkeypatch.setenv("PRAXIS_VERTICAL", "jmo")
+    assert domain.load_domain("default")["name"] == "Praxis"
+
+
+def test_v1_unknown_vertical_refused_by_name(monkeypatch):
+    from gateway import domain
+    monkeypatch.setenv("PRAXIS_VERTICAL", "nope")
+    with pytest.raises(ValueError, match="'nope'"):
+        domain.gateway_config_path()
+
+
+def test_v1_bad_id_refused(monkeypatch):
+    from gateway import domain
+    monkeypatch.setenv("PRAXIS_VERTICAL", "../core")
+    with pytest.raises(ValueError, match="not a vertical id"):
+        domain.gateway_config_path()
+
+
+def test_v1_vertical_without_gateway_refused(monkeypatch, tmp_path):
+    from gateway import domain
+    (tmp_path / "empty").mkdir()
+    monkeypatch.setattr(domain, "VERTICALS_DIR", tmp_path)
+    monkeypatch.setenv("PRAXIS_VERTICAL", "empty")
+    with pytest.raises(ValueError, match="no gateway.yaml"):
+        domain.gateway_config_path()
+
+
+def test_v1_sources_have_url_and_licence():
+    rows = []
+    for tsv in sorted((ROOT / "verticals").glob("*/sources.tsv")):
+        with open(tsv, newline="") as f:
+            rows += [(tsv.parent.name, r) for r in csv.DictReader(f, delimiter="\t")]
+    assert rows, "no verticals/*/sources.tsv rows"
+    for vid, r in rows:
+        assert r["url"].startswith("https://"), (vid, r["name"])
+        assert r["licence"].strip(), (vid, r["name"])
+
+
+def test_v1_gateway_path_decided_in_one_place():
+    out = subprocess.run(["grep", "-rnF", "--include=*.py", '"config" / "gateway.yaml"', "core/"],
+                         cwd=ROOT, capture_output=True, text=True)
+    hits = [l for l in out.stdout.splitlines() if not l.startswith("core/gateway/domain.py")]
+    assert hits == [], hits

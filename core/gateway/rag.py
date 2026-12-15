@@ -5,7 +5,7 @@ import yaml
 from pathlib import Path
 from chromadb.api.types import EmbeddingFunction, Documents, Embeddings
 
-from .domain import get_domain
+from .domain import gateway_config_path, get_domain
 
 _client = None
 _collections = {}
@@ -36,8 +36,7 @@ class LocalEmbeddingFunction(EmbeddingFunction):
 def _load_config():
     global _config
     if _config is None:
-        cfg_path = Path(__file__).parent.parent / "config" / "gateway.yaml"
-        with open(cfg_path) as f:
+        with open(gateway_config_path()) as f:  # the one resolver (verticals or core), domain.py
             _config = yaml.safe_load(f)
     return _config
 

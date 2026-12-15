@@ -1,0 +1,7 @@
+# JMO domain profile. Data only, no prompt text (core/config/instruction.txt is the one instruction).
+name: "JMO"
+# Empty: no topic gate.
+refusal_message: ""
+expert_key_env: "PRAXIS_EXPERT_KEY"
+# Mortgage guides carry no control numbers: no exact-id lookup.
+exact_id: []

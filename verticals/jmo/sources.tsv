@@ -1,0 +1,6 @@
+name	url	licence	notes
+FHA_Handbook_4000.1	https://www.hud.gov/sites/dfiles/OCHCO/documents/4000.1hsgh.pdf	US government work (HUD)	from examples/jmo/download.py
+VA_Lenders_Handbook_26-7	https://www.benefits.va.gov/warms/docs/admin26/m26-07/lender_handbook_va_pamphlet_complete.pdf	US government work (VA)	from examples/jmo/download.py
+VA_Chapter4_Credit_Underwriting	https://benefits.va.gov/warms/docs/admin26/m26-07/chapter_4_credit_underwriting.pdf	US government work (VA)	from examples/jmo/download.py
+USDA_HB-1-3555_Guaranteed_Loan	https://www.rd.usda.gov/media/file/download/hb-1-3555-consolidated.pdf	US government work (USDA)	from examples/jmo/download.py
+Freddie_Mac_Seller_Servicer_Guide	https://cdn.lhfs.com/lhfscdn/wholesale/download/FreddieMac_TheGuide.pdf	Freddie Mac copyright: terms not recorded	URL is a lender's mirror, not freddiemac.com; licence and official URL to confirm before indexing

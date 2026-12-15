@@ -42,6 +42,7 @@ def no_network(monkeypatch):
     for var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.delenv("AMP_AGENT", raising=False)
+    monkeypatch.delenv("PRAXIS_VERTICAL", raising=False)  # a developer's shell must not pick the vertical
 
 
 def _reset(cfg):

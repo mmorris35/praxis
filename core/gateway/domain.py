@@ -8,6 +8,7 @@ A profile carries no prompt text. Every domain sends the same instruction,
 core/config/instruction.txt; a profile that tries to set prompt text is refused.
 """
 
+import os
 import re
 
 import yaml
@@ -16,6 +17,11 @@ from pathlib import Path
 CONFIG_DIR = Path(__file__).parent.parent / "config"
 DOMAINS_DIR = CONFIG_DIR / "domains"
 INSTRUCTION_FILE = CONFIG_DIR / "instruction.txt"
+# A vertical is a directory of data: verticals/<id>/{gateway.yaml, domain.yaml, sources.tsv}.
+# PRAXIS_VERTICAL selects one; unset keeps core/config/gateway.yaml (the deployment as before).
+VERTICALS_DIR = Path(__file__).resolve().parents[2] / "verticals"
+VERTICAL_ENV = "PRAXIS_VERTICAL"
+VERTICAL_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 
 FIELDS = (
     "name",              # health-check name
@@ -33,17 +39,40 @@ _config = None
 _active = None
 
 
+def active_vertical():
+    """The vertical id from PRAXIS_VERTICAL, checked, or None when unset."""
+    vid = os.environ.get(VERTICAL_ENV, "").strip()
+    if not vid:
+        return None
+    if not VERTICAL_ID.match(vid):
+        raise ValueError(f"{VERTICAL_ENV}={vid!r} is not a vertical id (lowercase letters, digits, '-')")
+    if not (VERTICALS_DIR / vid).is_dir():
+        raise ValueError(f"{VERTICAL_ENV}={vid!r}: no vertical at {VERTICALS_DIR / vid}")
+    return vid
+
+
+def gateway_config_path() -> Path:
+    """The ONE place the gateway.yaml path is decided: the active vertical's, else core's."""
+    vid = active_vertical()
+    path = VERTICALS_DIR / vid / "gateway.yaml" if vid else CONFIG_DIR / "gateway.yaml"
+    if vid and not path.is_file():
+        raise ValueError(f"vertical {vid!r}: no gateway.yaml at {path}")
+    return path
+
+
 def _load_config():
     global _config
     if _config is None:
-        with open(CONFIG_DIR / "gateway.yaml") as f:
+        with open(gateway_config_path()) as f:
             _config = yaml.safe_load(f)
     return _config
 
 
 def load_domain(domain_id: str) -> dict:
-    """Load and check one profile. Raises ValueError naming the problem."""
-    path = DOMAINS_DIR / f"{domain_id}.yaml"
+    """Load and check one profile. Raises ValueError naming the problem.
+    The active vertical's own profile (verticals/<id>/domain.yaml) is used when `domain:` names that vertical."""
+    vid = active_vertical()
+    path = VERTICALS_DIR / vid / "domain.yaml" if vid and domain_id == vid else DOMAINS_DIR / f"{domain_id}.yaml"
     if not path.is_file():
         raise ValueError(f"domain {domain_id!r}: no profile at {path}")
     with open(path) as f:
@@ -157,7 +186,7 @@ def get_domain() -> dict:
     if _active is None:
         domain_id = _load_config().get("domain")
         if not domain_id:
-            raise ValueError("domain is not set: add `domain: <id>` to core/config/gateway.yaml "
+            raise ValueError(f"domain is not set: add `domain: <id>` to {gateway_config_path()} "
                              f"(a profile in {DOMAINS_DIR}, e.g. `domain: default`)")
         _active = load_domain(domain_id)
     return _active

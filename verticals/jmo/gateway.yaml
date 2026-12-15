@@ -1,0 +1,17 @@
+# JMO: mortgage underwriting guidelines (FHA, VA, USDA, Freddie Mac). Moved from examples/jmo/config/gateway.yaml.
+# examples/jmo/gateway (its own copy of the gateway) is unchanged for now; retiring it is a separate PR after a parity check.
+domain: jmo
+
+rag:
+  collection: jmo-guidelines
+  top_k: 12
+  chroma_path: ./data/chroma
+
+llm:
+  model: claude-sonnet-4-20250514
+  temperature: 0.1
+  max_tokens: 2000
+
+server:
+  host: 127.0.0.1
+  port: 8081
