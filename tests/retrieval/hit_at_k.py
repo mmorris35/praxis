@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report retrieval hit@k for tests/retrieval/cases.yaml against a Chroma store.
+"""Report retrieval hit@k for verticals/cmmc/cases.yaml (default; --cases for another vertical) against a Chroma store.
 
 Runs the gateway's own rag.retrieve() (same embedding model, reranker and
 exact-ID rules as the gateway) with a config built from the arguments, so the
@@ -20,7 +20,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-CASES = Path(__file__).with_name("cases.yaml")
+CASES = Path(__file__).resolve().parents[2] / "verticals" / "cmmc" / "cases.yaml"  # the cmmc vertical's set
 
 
 def load_cases(path: Path = CASES) -> tuple[int, list[dict]]:

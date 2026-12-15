@@ -215,7 +215,7 @@ MUTANTS = [
     {
         "id": "M24",
         "what": "R2: objective ids (3.1.1[a]) become control_ids",
-        "file": "core/config/domains/cmmc.yaml",
+        "file": "verticals/cmmc/domain.yaml",
         "old": "requirement_id: '^(\\d+\\.\\d+\\.\\d+) '\n",
         "new": "requirement_id: '^(\\d+\\.\\d+\\.\\d+\\S*)'\n",
         "twins": ["test_i1_r2_lookup_returns_r2_and_171a_chunks"],
@@ -340,6 +340,14 @@ MUTANTS = [
         "old": '        if line.lstrip().startswith("```"):\n            fence = [line]\n            continue\n',
         "new": "",
         "twins": ["test_p2_code_fence_is_one_unit"],
+    },
+    {
+        "id": "V7",
+        "what": "a vertical's profile is no longer found by `domain: <id>` alone",
+        "file": "core/gateway/domain.py",
+        "old": '    if not path.is_file() and VERTICAL_ID.match(domain_id) and (VERTICALS_DIR / domain_id / "domain.yaml").is_file():\n',
+        "new": "    if False:\n",
+        "twins": ["test_v1_vertical_profile_found_without_pr_vertical", "test_t2_profile_strings_match_5dc8634"],
     },
 ]
 

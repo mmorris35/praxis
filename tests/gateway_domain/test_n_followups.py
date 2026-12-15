@@ -48,7 +48,7 @@ def _ui_fields(html):
     return {k for k in re.findall(r"(\w+)\s*:", m.group(1))}
 
 
-@pytest.mark.parametrize("ui", ["examples/cmmc-buddy/ui", "verticals/jmo/ui"])
+@pytest.mark.parametrize("ui", ["verticals/cmmc/ui", "verticals/jmo/ui"])
 def test_n2_ui_posts_the_fields_api_correct_accepts(configure, ui):
     html = (ROOT / ui / "index.html").read_text(encoding="utf-8")
     sent = _ui_fields(html)

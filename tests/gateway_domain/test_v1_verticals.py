@@ -127,3 +127,23 @@ def test_v1_ui_dir_core_ui_and_active_vertical_ui_allowed(monkeypatch, tmp_path,
     finally:
         sys.modules.pop("gateway.main", None)
         domain._config = domain._active = llm._config = rag._config = None
+
+
+def test_v1_vertical_profile_found_without_pr_vertical():
+    """A deployment that still says `domain: cmmc` (no PRAXIS_VERTICAL) keeps working: the profile is found in
+    verticals/cmmc/domain.yaml, and nothing named cmmc is left in core/config/domains."""
+    from gateway import domain
+    assert not (domain.DOMAINS_DIR / "cmmc.yaml").exists()
+    assert domain.load_domain("cmmc")["name"] == "CMMC-Buddy"
+
+
+def test_v1_cmmc_vertical_config():
+    from gateway import domain
+    import os
+    os.environ["PRAXIS_VERTICAL"] = "cmmc"
+    try:
+        cfg = yaml.safe_load(domain.gateway_config_path().read_text())
+        assert cfg["domain"] == "cmmc" and cfg["server"]["host"] == "127.0.0.1"
+        assert cfg["rag"]["extra_collections"] == ["nist-800-171r2"]
+    finally:
+        del os.environ["PRAXIS_VERTICAL"]

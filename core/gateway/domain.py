@@ -74,6 +74,8 @@ def load_domain(domain_id: str) -> dict:
     The active vertical's own profile (verticals/<id>/domain.yaml) is used when `domain:` names that vertical."""
     vid = active_vertical()
     path = VERTICALS_DIR / vid / "domain.yaml" if vid and domain_id == vid else DOMAINS_DIR / f"{domain_id}.yaml"
+    if not path.is_file() and VERTICAL_ID.match(domain_id) and (VERTICALS_DIR / domain_id / "domain.yaml").is_file():
+        path = VERTICALS_DIR / domain_id / "domain.yaml"  # a vertical's profile lives with the vertical (verticals/<id>/)
     if not path.is_file():
         raise ValueError(f"domain {domain_id!r}: no profile at {path}")
     with open(path) as f:
