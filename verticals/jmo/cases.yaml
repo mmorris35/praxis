@@ -1,0 +1,25 @@
+# jmo retrieval cases (XOS P1b parity). A case is a hit when a top-k chunk's source_url is the listed document
+# and its #page=N falls in one of the ranges. Ranges are the sections' own pages in the PDFs' bookmarks
+# (FHA 4000.1: TOTAL and Manual variants both count; USDA HB-1-3555). Freddie Mac's bookmarks stop at series
+# level, too coarse to grade, so it has no cases.
+k: 4
+fha: https://www.hud.gov/sites/dfiles/OCHCO/documents/4000.1hsgh.pdf
+usda: https://www.rd.usda.gov/media/file/download/hb-1-3555-consolidated.pdf
+cases:
+  - {id: j01, doc: fha, pages: [[213, 214], [288, 289]], question: "How is the monthly payment for a deferred student loan calculated for an FHA borrower?"}
+  - {id: j02, doc: fha, pages: [[252, 254], [328, 330]], question: "Who is an acceptable donor of a gift for an FHA borrower's down payment?"}
+  - {id: j03, doc: fha, pages: [[254, 256]], question: "What is the limit on interested party contributions toward closing costs on an FHA loan?"}
+  - {id: j04, doc: fha, pages: [[207, 208], [281, 282]], question: "How long after a Chapter 7 bankruptcy discharge can a borrower get an FHA loan?"}
+  - {id: j05, doc: fha, pages: [[208, 209], [282, 283]], question: "What is the waiting period after a foreclosure or deed-in-lieu for an FHA mortgage?"}
+  - {id: j06, doc: fha, pages: [[226, 229], [301, 305]], question: "What documentation is required for self-employment income on an FHA loan?"}
+  - {id: j07, doc: fha, pages: [[236, 238], [311, 313]], question: "How is rental income from the subject property counted in FHA underwriting?"}
+  - {id: j08, doc: fha, pages: [[223, 224], [298, 299]], question: "How long must overtime, bonus or tip income be received to count for FHA?"}
+  - {id: j09, doc: fha, pages: [[205, 206], [217, 218], [279, 280], [293, 294]], question: "How are collection accounts treated when underwriting an FHA borrower?"}
+  - {id: j10, doc: fha, pages: [[181, 182], [248, 249], [323, 324]], question: "What is the minimum required investment for an FHA purchase?"}
+  - {id: j11, doc: fha, pages: [[181, 182], [1044, 1045]], question: "What are the FHA annual mortgage insurance premium rates?"}
+  - {id: j12, doc: fha, pages: [[244, 245], [319, 320]], question: "How must an earnest money deposit be verified for an FHA loan?"}
+  - {id: j13, doc: usda, pages: [[186, 188]], question: "What are the USDA guaranteed loan debt ratio limits?"}
+  - {id: j14, doc: usda, pages: [[199, 201]], question: "How does USDA define an eligible rural area?"}
+  - {id: j15, doc: usda, pages: [[295, 297]], question: "How is the USDA guaranteed loan annual fee calculated?"}
+  - {id: j16, doc: usda, pages: [[298, 299]], question: "What is the USDA technology fee?"}
+  - {id: j17, doc: usda, pages: [[90, 91]], question: "What citizenship or immigration status is required for a USDA guaranteed loan?"}

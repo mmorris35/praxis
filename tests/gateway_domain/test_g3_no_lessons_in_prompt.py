@@ -1,4 +1,4 @@
-"""G3: no lesson, refinement or wiki text in any prompt, in core or the jmo example.
+"""G3: no lesson, refinement or wiki text in any prompt, in core and in core serving the jmo vertical.
 
 A refinement is recorded through /api/correct (into the local review file) and
 the index holds a wiki page. The prompts that then reach the model, from
@@ -89,52 +89,44 @@ def test_g3_core_prompt_has_no_lesson_refinement_or_wiki(configure, monkeypatch,
         _assert_clean(call["system"], call["messages"][0]["content"])
 
 
-JMO = ROOT / "examples" / "jmo"
-
-
 @contextmanager
-def jmo_gateway():
-    """Import the jmo example's own `gateway` package in place of core's, then restore."""
-    def ours():
-        return {k: v for k, v in sys.modules.items() if k == "gateway" or k.startswith("gateway.")}
-    saved = ours()
-    for k in saved:
-        del sys.modules[k]
-    sys.path.insert(0, str(JMO))
+def jmo_vertical(monkeypatch, review_file):
+    """Core's gateway serving verticals/jmo (PRAXIS_VERTICAL=jmo) from its own config files; the review file
+    is redirected to review_file. jmo's own copy of the gateway was retired in P1b."""
+    import gateway.rag  # noqa: F401  (loaded first, so its config cache is reset with the others)
+    import gateway.domain as domain
+    import gateway.llm as llm
+    import gateway.rag as rag
+    monkeypatch.setenv("PRAXIS_VERTICAL", "jmo")
+    domain._config = domain._active = llm._config = rag._config = None
+    cfg = {**domain._load_config(), "review": {"path": str(review_file)}}
+    domain._config = llm._config = rag._config = cfg
+    sys.modules.pop("gateway.main", None)
     try:
         yield importlib.import_module("gateway.main")
     finally:
-        for k in ours():
-            del sys.modules[k]
-        sys.modules.update(saved)
-        sys.path.remove(str(JMO))
+        sys.modules.pop("gateway.main", None)
+        domain._config = domain._active = llm._config = rag._config = None
 
 
 def test_g3_jmo_prompt_has_no_lesson_or_refinement(monkeypatch, tmp_path):
-    fake = FakeAnthropic()
-    monkeypatch.setitem(sys.modules, "anthropic",
-                        types.SimpleNamespace(AsyncAnthropic=lambda api_key: fake))
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     review_file = tmp_path / "review.jsonl"
-
-    chunk = {"id": "c1", "text": "The minimum decision credit score is 500.", "source": "FHA Handbook 4000.1",
-             "agency": "FHA", "section": "II.A.1", "start_page": 10, "end_page": 11,
-             "source_url": "https://example.org/4000.1.pdf#page=10", "distance": 0.1}
-    question = "What is the minimum credit score?"
-    with jmo_gateway() as main:
-        monkeypatch.setattr(main, "retrieve", lambda q: [dict(chunk)])
+    with jmo_vertical(monkeypatch, review_file) as main:
+        import gateway.rag as rag
+        from gateway import llm
         monkeypatch.setattr(main, "EXPERT_KEY", "k1")
-        monkeypatch.setattr(main, "review_path", lambda: review_file)
-        body = main.RefinementRequest(question=question, refinement=REFINEMENT, key="k1")
+        monkeypatch.setattr(rag, "_get_collection", lambda name=None: FakeCollection())
+        monkeypatch.setattr(rag, "_rerank", lambda q, chunks, k: chunks[:k])
+        fake = FakeAnthropic()
+        monkeypatch.setattr(llm, "_make_client", lambda p, c: fake)
+        body = main.RefinementRequest(question=QUESTION, refinement=REFINEMENT, key="k1")
         saved = asyncio.run(main.api_refine(body, REQ))
-        asyncio.run(main.api_chat(main.ChatRequest(message=question), REQ))
-        compat = main.CompletionRequest(messages=[main.CompletionMessage(role="user", content=question)])
+        asyncio.run(main.api_chat(main.ChatRequest(message=QUESTION), REQ))
+        compat = main.CompletionRequest(messages=[main.CompletionMessage(role="user", content=QUESTION)])
         asyncio.run(main.openai_compat(compat, REQ))
 
     assert saved["status"] == "recorded"
-    assert [r["refinement"] for r in _records(review_file)] == [REFINEMENT]
+    assert [(r["domain"], r["refinement"]) for r in _records(review_file)] == [("JMO", REFINEMENT)]
     assert len(fake.calls) == 2
     for call in fake.calls:
-        _assert_clean(call["system"], call["messages"][0]["content"], question)
-        assert "https://example.org/4000.1.pdf#page=10" in call["messages"][0]["content"]
+        _assert_clean(call["system"], call["messages"][0]["content"])

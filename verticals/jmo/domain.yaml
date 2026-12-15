@@ -1,7 +1,7 @@
 # JMO domain profile. Data only, no prompt text (core/config/instruction.txt is the one instruction).
 name: "JMO"
-# Empty: no topic gate.
-refusal_message: ""
-expert_key_env: "PRAXIS_EXPERT_KEY"
+# Shown when an input is blocked (core main.py, injection check); jmo's own gateway's wording.
+refusal_message: "I can only answer mortgage underwriting questions. Please rephrase your question."
+expert_key_env: "JMO_EXPERT_KEY"
 # Mortgage guides carry no control numbers: no exact-id lookup.
 exact_id: []

@@ -3,7 +3,7 @@
 /api/correct makes zero outbound connections (any attempt, even to loopback,
 fails the test), writes exactly one record with fixed fields (caller tags and
 the model's answer are ignored), and is refused without a configured key or
-with a wrong one. Core and the jmo example."""
+with a wrong one. Core, and core serving the jmo vertical."""
 
 import asyncio
 import importlib
@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from test_g3_no_lessons_in_prompt import jmo_gateway
+from test_g3_no_lessons_in_prompt import jmo_vertical
 
 REQ = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
 FIELDS = ["id", "time", "domain", "question", "refinement"]
@@ -87,9 +87,8 @@ def test_r1_core_refuses_without_the_key(configure, monkeypatch, tmp_path, confi
 
 def test_r1_jmo_refinement_is_local_only(monkeypatch, tmp_path, outbound):
     review_file = tmp_path / "review.jsonl"
-    with jmo_gateway() as main:
+    with jmo_vertical(monkeypatch, review_file) as main:
         monkeypatch.setattr(main, "EXPERT_KEY", "k1")
-        monkeypatch.setattr(main, "review_path", lambda: review_file)
         resp = asyncio.run(main.api_refine(main.RefinementRequest(**BODY), REQ))
         monkeypatch.setattr(main, "EXPERT_KEY", "")
         refused = asyncio.run(main.api_refine(main.RefinementRequest(**BODY), REQ))
