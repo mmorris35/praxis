@@ -10,7 +10,6 @@ import sys
 import pytest
 
 from conftest import ROOT
-from test_g3_no_lessons_in_prompt import jmo_gateway
 
 NIST = re.compile(r"^https://github\.com/usnistgov/oscal-content/blob/[0-9a-f]{40}/nist\.gov/.+\.json$")
 
@@ -49,18 +48,14 @@ def _ui_fields(html):
     return {k for k in re.findall(r"(\w+)\s*:", m.group(1))}
 
 
-@pytest.mark.parametrize("example", ["cmmc-buddy", "jmo"])
-def test_n2_ui_posts_the_fields_api_correct_accepts(configure, example):
-    html = (ROOT / "examples" / example / "ui" / "index.html").read_text(encoding="utf-8")
+@pytest.mark.parametrize("ui", ["examples/cmmc-buddy/ui", "verticals/jmo/ui"])
+def test_n2_ui_posts_the_fields_api_correct_accepts(configure, ui):
+    html = (ROOT / ui / "index.html").read_text(encoding="utf-8")
     sent = _ui_fields(html)
-    if example == "jmo":
-        with jmo_gateway() as main:
-            accepted = set(main.RefinementRequest.model_fields)
-    else:
-        import gateway.rag  # noqa: F401
-        configure("default", provider="anthropic")
-        sys.modules.pop("gateway.main", None)
-        main = importlib.import_module("gateway.main")
-        accepted = set(main.RefinementRequest.model_fields)
-        sys.modules.pop("gateway.main", None)
+    import gateway.rag  # noqa: F401
+    configure("default", provider="anthropic")
+    sys.modules.pop("gateway.main", None)
+    main = importlib.import_module("gateway.main")  # one gateway serves every vertical's UI
+    accepted = set(main.RefinementRequest.model_fields)
+    sys.modules.pop("gateway.main", None)
     assert sent == accepted == {"question", "refinement", "key"}

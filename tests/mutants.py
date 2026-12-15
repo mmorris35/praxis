@@ -117,18 +117,6 @@ MUTANTS = [
         "twins": ["test_g2_no_placeholder_or_credential_literals"],
     },
     {
-        "id": "M11",
-        "what": "G3: the jmo example feeds recorded refinements into the prompt",
-        "file": "examples/jmo/gateway/main.py",
-        "old": "        context = format_context(chunks)\n        sources = extract_sources(chunks)\n",
-        "new": ("        context = format_context(chunks)\n"
-                "        import pathlib as _pl\n"
-                "        _p = _pl.Path(review_path())\n"
-                "        context = (_p.read_text() if _p.exists() else '') + context\n"
-                "        sources = extract_sources(chunks)\n"),
-        "twins": ["test_g3_jmo_prompt_has_no_lesson_or_refinement"],
-    },
-    {
         "id": "M12",
         "what": "G4: the prompt gains an output rule after the question",
         "file": "core/gateway/llm.py",
@@ -190,20 +178,6 @@ MUTANTS = [
                 "        except Exception:\n"
                 "            pass\n"),
         "twins": ["test_r1_core_refinement_is_local_only"],
-    },
-    {
-        "id": "M19",
-        "what": "R1: /api/correct sends the refinement to a memory server again (jmo)",
-        "file": "examples/jmo/gateway/main.py",
-        "old": '        record_id = review.record(review_path(), "JMO", req.question, req.refinement)\n',
-        "new": ('        record_id = review.record(review_path(), "JMO", req.question, req.refinement)\n'
-                "        try:\n"
-                "            import requests as _rq\n"
-                "            _rq.post(\"http://127.0.0.1:8765/mcp/invoke\", timeout=2,\n"
-                "                     json={\"name\": \"add_lesson\", \"arguments\": {\"content\": req.refinement}})\n"
-                "        except Exception:\n"
-                "            pass\n"),
-        "twins": ["test_r1_jmo_refinement_is_local_only"],
     },
     {
         "id": "M20",
@@ -286,6 +260,14 @@ MUTANTS = [
         "old": "        with open(gateway_config_path()) as f:  # the one resolver (verticals or core), domain.py\n",
         "new": '        with open(Path(__file__).parent.parent / "config" / "gateway.yaml") as f:\n',
         "twins": ["test_v1_gateway_path_decided_in_one_place"],
+    },
+    {
+        "id": "V4",
+        "what": "server.ui_dir is ignored (every vertical served core's UI)",
+        "file": "core/gateway/main.py",
+        "old": '    return (base / rel).resolve() if rel else base / "ui"\n',
+        "new": '    return base / "ui"\n',
+        "twins": ["test_v1_jmo_serves_its_own_ui"],
     },
 ]
 

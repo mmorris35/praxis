@@ -1,4 +1,4 @@
-"""T7: no memory server. Nothing in core/ or the jmo example talks to an AMP /
+"""T7: no memory server. Nothing in core/ or verticals/ talks to an AMP /
 lesson server (refinements go to a local review file only), and no private
 network address is hard-coded in core/."""
 
@@ -12,7 +12,7 @@ MEMORY_CLIENT = r"add_lesson|search_lessons|nellie_url|mcp/invoke|AMP_SERVER_URL
 
 def test_t7_no_memory_server_client():
     out = subprocess.run(
-        ["grep", "-rnE", "--exclude-dir=__pycache__", MEMORY_CLIENT, "core/", "examples/jmo/gateway/",
+        ["grep", "-rnE", "--exclude-dir=__pycache__", MEMORY_CLIENT, "core/", "verticals/",
          "core/config/gateway.yaml.template"],
         cwd=ROOT, capture_output=True, text=True,
     )

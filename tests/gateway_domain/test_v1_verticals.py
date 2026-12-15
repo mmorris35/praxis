@@ -24,6 +24,7 @@ def test_v1_jmo_selects_vertical_files(monkeypatch):
     assert cfg["domain"] == "jmo" and cfg["rag"]["collection"] == "jmo-guidelines"
     profile = domain.load_domain("jmo")
     assert profile["name"] == "JMO" and profile["exact_id"] == []
+    assert profile["expert_key_env"] == "JMO_EXPERT_KEY" and cfg["llm"]["provider"] == "anthropic"
 
 
 def test_v1_other_domain_still_from_core(monkeypatch):
@@ -71,3 +72,10 @@ def test_v1_gateway_path_decided_in_one_place():
                          cwd=ROOT, capture_output=True, text=True)
     hits = [l for l in out.stdout.splitlines() if not l.startswith("core/gateway/domain.py")]
     assert hits == [], hits
+
+
+def test_v1_jmo_serves_its_own_ui(monkeypatch, tmp_path):
+    from test_g3_no_lessons_in_prompt import jmo_vertical
+    with jmo_vertical(monkeypatch, tmp_path / "review.jsonl") as main:
+        assert main.ui_dir == (ROOT / "verticals" / "jmo" / "ui").resolve()
+        assert (main.ui_dir / "index.html").is_file()

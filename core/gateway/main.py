@@ -339,7 +339,15 @@ async def admin_bans(request: Request):
 
 # --- Serve UI ---
 
-ui_dir = Path(__file__).parent.parent / "ui"
+def _ui_dir() -> Path:
+    """server.ui_dir in gateway.yaml (relative to core/, like review.path), else core/ui."""
+    from gateway.llm import _load_config
+    rel = ((_load_config() or {}).get("server") or {}).get("ui_dir")
+    base = Path(__file__).parent.parent
+    return (base / rel).resolve() if rel else base / "ui"
+
+
+ui_dir = _ui_dir()
 if ui_dir.exists():
     @app.get("/")
     async def index():

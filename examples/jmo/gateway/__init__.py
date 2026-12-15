@@ -1,1 +1,0 @@
-# amp-gateway package
