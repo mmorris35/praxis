@@ -1,0 +1,157 @@
+"""C2a: one source registry. Built-ins plus allow-listed plugins only; one writer (guard.replace_chunks); every
+quiet failure refused by name. The serving gateway never loads the registry or any plugin."""
+
+import importlib
+import sys
+import types
+
+import pytest
+
+from conftest import ROOT
+
+sys.path.insert(0, str(ROOT))
+from core.ingest import sources  # noqa: E402
+from test_i1_pdf_ingest import MemoryCollection  # noqa: E402
+
+
+class FakeDist:
+    def __init__(self, name):
+        self.name = name
+
+
+class FakeEP:
+    def __init__(self, name, dist, obj):
+        self.name, self.dist, self._obj = name, FakeDist(dist), obj
+
+    def load(self):
+        if isinstance(self._obj, Exception):
+            raise self._obj
+        return self._obj
+
+
+class GoodPlugin:
+    api = 1
+    name = "notes"
+
+    def chunks(self, row, ctx):
+        return ([f"{row['name']}-0"], ["a note"], [{"source": row["name"], "source_url": row["url"]}],
+                {"source": row["name"]})
+
+
+def _eps(monkeypatch, *eps):
+    import importlib.metadata as md
+    monkeypatch.setattr(md, "entry_points", lambda group=None: [e for e in eps])
+
+
+def _vertical(tmp_path, monkeypatch, rows, gateway="domain: t\nrag: {collection: kb, chroma_path: ./x}\n"):
+    vdir = tmp_path / "verticals" / "t"
+    vdir.mkdir(parents=True)
+    (vdir / "gateway.yaml").write_text(gateway)
+    head = "name\turl\tlicence\ttype\tfile\n"
+    (vdir / "sources.tsv").write_text(head + "".join("\t".join(r) + "\n" for r in rows))
+    monkeypatch.setattr(sources, "ROOT", tmp_path)
+    return vdir
+
+
+def test_c2_builtins_and_api():
+    assert sources.API == 1 and sources.BUILTINS["pdf"].api == 1
+
+
+def test_c2_unlisted_plugin_distribution_refused(monkeypatch):
+    _eps(monkeypatch, FakeEP("notes", "typo-squat-pkg", GoodPlugin))
+    monkeypatch.delenv(sources.PLUGIN_ENV, raising=False)
+    with pytest.raises(sources.SourceError, match="'typo-squat-pkg' is not allow-listed"):
+        sources.registry()
+
+
+def test_c2_allow_listed_plugin_loads(monkeypatch):
+    _eps(monkeypatch, FakeEP("notes", "my-private-sources", GoodPlugin))
+    assert "notes" in sources.registry(allow_plugins=("my-private-sources",))
+    monkeypatch.setenv(sources.PLUGIN_ENV, "my-private-sources")
+    assert "notes" in sources.registry()
+
+
+def test_c2_plugin_api_mismatch_refused(monkeypatch):
+    old = type("Old", (), {"api": 0, "name": "old", "chunks": lambda s, r, c: None})
+    _eps(monkeypatch, FakeEP("old", "p", old))
+    with pytest.raises(sources.SourceError, match="api 0"):
+        sources.registry(allow_plugins=("p",))
+
+
+def test_c2_plugin_shadowing_builtin_refused(monkeypatch):
+    fake_pdf = type("FakePdf", (), {"api": 1, "name": "pdf", "chunks": lambda s, r, c: None})
+    _eps(monkeypatch, FakeEP("pdf", "p", fake_pdf))
+    with pytest.raises(sources.SourceError, match="shadow source type 'pdf'"):
+        sources.registry(allow_plugins=("p",))
+
+
+def test_c2_plugin_load_failure_refused(monkeypatch):
+    _eps(monkeypatch, FakeEP("broken", "p", ImportError("no module x")))
+    with pytest.raises(sources.SourceError, match="failed to load"):
+        sources.registry(allow_plugins=("p",))
+
+
+def test_c2_unknown_type_refused(tmp_path, monkeypatch):
+    _eps(monkeypatch)
+    _vertical(tmp_path, monkeypatch, [("s1", "https://example.org/a", "public", "mystery", "")])
+    with pytest.raises(sources.SourceError, match="no adapter for type 'mystery'"):
+        sources.plan("t")
+
+
+def test_c2_requires_overlay_refused_without_extra(tmp_path, monkeypatch):
+    _eps(monkeypatch)
+    _vertical(tmp_path, monkeypatch, [], gateway="domain: t\ningest: {requires_overlay: true}\n")
+    with pytest.raises(sources.SourceError, match="requires a source overlay"):
+        sources.plan("t")
+
+
+def test_c2_unconfirmed_licence_refused_unless_allowed_or_skipped(tmp_path, monkeypatch):
+    _eps(monkeypatch, FakeEP("notes", "p", GoodPlugin))
+    _vertical(tmp_path, monkeypatch, [("n1", "https://example.org/n", "unconfirmed (terms?)", "notes", "")])
+    with pytest.raises(sources.SourceError, match="licence is unconfirmed"):
+        sources.plan("t", allow_plugins=("p",))
+    assert [r["name"] for r, _ in sources.plan("t", allow_plugins=("p",), allow_unconfirmed=True)] == ["n1"]
+    assert sources.plan("t", allow_plugins=("p",), skip=("n1",)) == []
+
+
+def test_c2_pdf_row_without_a_file_refused(tmp_path, monkeypatch):
+    _eps(monkeypatch)
+    _vertical(tmp_path, monkeypatch, [("p1", "https://example.org/p.pdf", "public", "pdf", "")])
+    with pytest.raises(sources.SourceError, match="type pdf needs `file`"):
+        sources.plan("t")
+
+
+def test_c2_writes_through_the_one_writer_and_g1(tmp_path, monkeypatch):
+    _eps(monkeypatch, FakeEP("notes", "p", GoodPlugin))
+    _vertical(tmp_path, monkeypatch, [("n1", "https://example.org/n", "public", "notes", "")])
+    col = MemoryCollection()
+    done = sources.ingest_vertical("t", lambda c: col, "kb", None, allow_plugins=("p",))
+    assert done == [("n1", 1)] and col.chunks()[0]["source_url"] == "https://example.org/n"
+    bad = type("Bad", (GoodPlugin,), {"chunks": lambda s, r, c: (["x"], ["t"], [{"source": "x"}], {"source": "x"})})
+    _eps(monkeypatch, FakeEP("notes", "p", bad))
+    with pytest.raises(ValueError, match="without source_url"):
+        sources.ingest_vertical("t", lambda c: col, "kb", None, allow_plugins=("p",))
+
+
+def test_c2_jmo_plan_names_its_refusals():
+    """The real jmo list: the VA rows have no file, Freddie Mac's licence is unconfirmed; both refused by name."""
+    with pytest.raises(sources.SourceError, match="VA_Lenders_Handbook_26-7"):
+        sources.plan("jmo")
+    rows = sources.plan("jmo", skip=("VA_Lenders_Handbook_26-7", "VA_Chapter4_Credit_Underwriting",
+                                      "Freddie_Mac_Seller_Servicer_Guide"))
+    assert [r["name"] for r, _ in rows] == ["FHA_Handbook_4000.1", "USDA_HB-1-3555_Guaranteed_Loan"]
+
+
+def test_c2_gateway_never_loads_the_registry(configure, monkeypatch):
+    import importlib.metadata as md
+    monkeypatch.setattr(md, "entry_points", lambda group=None: (_ for _ in ()).throw(AssertionError("loaded")))
+    sys.modules.pop("core.ingest.sources", None)
+    import gateway.rag  # noqa: F401
+    configure("default", provider="anthropic")
+    sys.modules.pop("gateway.main", None)
+    try:
+        importlib.import_module("gateway.main")
+    finally:
+        sys.modules.pop("gateway.main", None)
+    assert "core.ingest.sources" not in sys.modules
+    sys.modules["core.ingest.sources"] = sources  # restore for the other tests

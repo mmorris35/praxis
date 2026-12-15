@@ -24,6 +24,16 @@ def add_chunks(collection, ids: list, documents: list, metadatas: list, upsert: 
     return len(ids)
 
 
+def replace_chunks(collection, where: dict, ids: list, documents: list, metadatas: list, batch: int = 50) -> int:
+    """The one writer for a source: delete what `where` matches (a re-ingest replaces), then add_chunks in batches.
+    Every ingest path (praxis ingest pdf, praxis ingest vertical, source plugins) writes through here."""
+    collection.delete(where=where)
+    n = 0
+    for b in range(0, len(ids), batch):
+        n += add_chunks(collection, ids[b:b + batch], documents[b:b + batch], metadatas[b:b + batch], upsert=True)
+    return n
+
+
 def _git(path: Path, *args: str) -> str:
     out = subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True, timeout=30)
     return out.stdout.strip() if out.returncode == 0 else ""
