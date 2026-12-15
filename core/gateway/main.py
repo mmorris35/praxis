@@ -5,6 +5,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel
 from pathlib import Path
 from collections import defaultdict
+from contextlib import asynccontextmanager
 import time, uuid, traceback, os, re, logging, json, hmac
 
 # Load .env file if present
@@ -36,7 +37,14 @@ _handler = logging.FileHandler(LOG_DIR / "security.log")
 _handler.setFormatter(logging.Formatter("%(asctime)s | %(message)s"))
 security_log.addHandler(_handler)
 
-app = FastAPI(title="Praxis Gateway", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def _lifespan(_app):
+    """At startup: read and log the search-config check at boot, not at the first health poll (Bilby, ef N1)."""
+    search_config()
+    yield
+
+
+app = FastAPI(title="Praxis Gateway", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_lifespan)
 
 # --- Security layers ---
 

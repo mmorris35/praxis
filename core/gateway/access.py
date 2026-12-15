@@ -31,28 +31,35 @@ def load_chat_key(cfg: dict) -> str | None:
     path = Path(str(raw)).expanduser()
     if not path.is_absolute():
         raise AccessError(f"server.api_key_file must be an absolute path (or ~): {raw!r}; refused")
+    return read_secret_file(path, "server.api_key_file")
+
+
+def read_secret_file(path, what: str) -> str:
+    """THE way Praxis reads a secret from a file (the gateway's chat key, the MCP server's token): opened without
+    following a link, then checked on the file actually opened (fstat): a regular file owned by this user, no
+    group or other permissions, not empty. Anything else raises AccessError, naming `what` and the path."""
+    path = Path(path)
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     except FileNotFoundError:
-        raise AccessError(f"server.api_key_file {path} does not exist; refused") from None
+        raise AccessError(f"{what} {path} does not exist; refused") from None
     except OSError as e:
-        raise AccessError(f"server.api_key_file {path} can't be opened without following a link ({e.strerror}); "
-                          f"refused") from None
+        raise AccessError(f"{what} {path} can't be opened without following a link ({e.strerror}); refused") from None
     try:
         st = os.fstat(fd)  # the file actually opened, not the path checked earlier
         if not stat.S_ISREG(st.st_mode):
-            raise AccessError(f"server.api_key_file {path} is not a regular file; refused")
+            raise AccessError(f"{what} {path} is not a regular file; refused")
         if st.st_uid != os.geteuid():
-            raise AccessError(f"server.api_key_file {path} is not owned by this user; refused")
+            raise AccessError(f"{what} {path} is not owned by this user; refused")
         if st.st_mode & 0o077:
-            raise AccessError(f"server.api_key_file {path} is readable by group or others "
+            raise AccessError(f"{what} {path} is readable by group or others "
                               f"(mode {oct(st.st_mode & 0o777)}); chmod 600 it; refused")
-        key = os.read(fd, 4096).decode("utf-8", errors="strict").strip()
+        secret = os.read(fd, 4096).decode("utf-8", errors="strict").strip()
     finally:
         os.close(fd)
-    if not key:
-        raise AccessError(f"server.api_key_file {path} is empty; refused")
-    return key
+    if not secret:
+        raise AccessError(f"{what} {path} is empty; refused")
+    return secret
 
 
 def outage_policy(cfg: dict) -> str | None:
