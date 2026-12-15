@@ -27,27 +27,29 @@ The "what underwriters actually check" mappings:
 
 ### Layer 3 (Refinement) — Ready
 Set `$JMO_EXPERT_KEY` to enable `/api/correct`. Refinements are appended to a
-local review file (`data/refinements-for-review.jsonl`) for a person to review;
+local review file (`verticals/jmo/data/refinements-for-review.jsonl`) for a person to review;
 they are never sent anywhere and never reach a prompt or the index. The prompt is the shared Praxis instruction
 (`core/config/instruction.txt`), the passages (each with its PDF URL and page)
 and the question.
 
 ## Quick Start
 
+jmo is a vertical: its configuration is data in `verticals/jmo/` (gateway.yaml, domain.yaml, sources.tsv,
+cases.yaml, ui/), and Praxis's own gateway serves it. jmo's separate copy of the gateway was retired.
+
 ```bash
-cd examples/jmo
-python -m venv .venv
-source .venv/bin/activate
-pip install -r ../../requirements.txt
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.lock        # exact pins
+export ANTHROPIC_API_KEY=...            # llm.provider is anthropic (verticals/jmo/gateway.yaml)
 
-# Configure
-export ANTHROPIC_API_KEY="your-key"
-
-# Ingest PDFs into ChromaDB (creates 4,416 chunks)
-python extract_and_load.py
+# Ingest with Praxis's ingest, one PDF at a time, URL and label from verticals/jmo/sources.tsv
+PRAXIS_VERTICAL=jmo python praxis_cli.py ingest pdf examples/jmo/data/pdfs/FHA_Handbook_4000.1.pdf \
+  --collection jmo-guidelines --label FHA_Handbook_4000.1 \
+  --source-url https://www.hud.gov/sites/dfiles/OCHCO/documents/4000.1hsgh.pdf
+# (likewise USDA_HB-1-3555_Guaranteed_Loan; Freddie Mac waits on its licence row)
 
 # Run
-uvicorn gateway.main:app --port 8081
+cd core && PRAXIS_VERTICAL=jmo uvicorn gateway.main:app --host 127.0.0.1 --port 8081
 ```
 
 ## Example Queries
@@ -56,6 +58,12 @@ uvicorn gateway.main:app --port 8081
 - "What is the maximum LTV for Freddie Mac cash-out refinance?"
 - "Gift fund documentation requirements for conventional?"
 - "How do I calculate rental income from a departing residence?"
+
+## Legacy loaders
+`extract_and_load.py` and `load_batch.py` are this folder's own ingest path (section-aware ~600-token chunks
+into a separate store, collection `guidelines`). The vertical reads `jmo-guidelines` in core's store, so they don't
+feed it. They stay until a measured comparison of their chunking against Praxis's page chunks decides which wins;
+the loser is retired, so there is one ingest path.
 
 ## Architecture
 

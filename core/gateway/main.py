@@ -340,11 +340,21 @@ async def admin_bans(request: Request):
 # --- Serve UI ---
 
 def _ui_dir() -> Path:
-    """server.ui_dir in gateway.yaml (relative to core/, like review.path), else core/ui."""
+    """server.ui_dir in gateway.yaml (relative to core/, like review.path), else core/ui. Contained: only core/ui or
+    the ACTIVE vertical's ui/ (or below), else the gateway refuses to start. Anything wider would serve config, logs,
+    source, a review file or a Chroma store through the static route."""
     from gateway.llm import _load_config
+    from gateway.domain import VERTICALS_DIR, active_vertical
     rel = ((_load_config() or {}).get("server") or {}).get("ui_dir")
     base = Path(__file__).parent.parent
-    return (base / rel).resolve() if rel else base / "ui"
+    if not rel:
+        return base / "ui"
+    path = (base / rel).resolve()
+    vid = active_vertical()
+    allowed = [(base / "ui").resolve()] + ([(VERTICALS_DIR / vid / "ui").resolve()] if vid else [])
+    if not any(path == a or a in path.parents for a in allowed):
+        raise ValueError(f"server.ui_dir {rel!r} resolves to {path}, not core/ui or the active vertical's ui/: refused")
+    return path
 
 
 ui_dir = _ui_dir()

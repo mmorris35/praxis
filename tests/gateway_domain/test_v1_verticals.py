@@ -79,3 +79,51 @@ def test_v1_jmo_serves_its_own_ui(monkeypatch, tmp_path):
     with jmo_vertical(monkeypatch, tmp_path / "review.jsonl") as main:
         assert main.ui_dir == (ROOT / "verticals" / "jmo" / "ui").resolve()
         assert (main.ui_dir / "index.html").is_file()
+
+
+
+
+@pytest.mark.parametrize("bad", ["../..", "../../..", "/etc", ".", "config", "../verticals", "../verticals/jmo",
+                                 "../verticals/jmo/data", "../verticals/other/ui"])
+def test_v1_ui_dir_only_core_ui_or_active_vertical_ui(monkeypatch, tmp_path, bad):
+    """With jmo active, ui_dir may be core/ui or verticals/jmo/ui only; config, logs, data and other verticals refused."""
+    import importlib
+    import sys
+    import gateway.rag  # noqa: F401
+    import gateway.domain as domain
+    import gateway.llm as llm
+    import gateway.rag as rag
+    monkeypatch.setenv("PRAXIS_VERTICAL", "jmo")
+    domain._config = domain._active = llm._config = rag._config = None
+    cfg = {**domain._load_config(), "review": {"path": str(tmp_path / "r.jsonl")}}
+    cfg["server"] = {**cfg.get("server", {}), "ui_dir": bad}
+    domain._config = llm._config = rag._config = cfg
+    sys.modules.pop("gateway.main", None)
+    try:
+        with pytest.raises(ValueError, match="not core/ui or the active vertical"):
+            importlib.import_module("gateway.main")
+    finally:
+        sys.modules.pop("gateway.main", None)
+        domain._config = domain._active = llm._config = rag._config = None
+
+
+@pytest.mark.parametrize("good", ["../verticals/jmo/ui", "ui"])
+def test_v1_ui_dir_core_ui_and_active_vertical_ui_allowed(monkeypatch, tmp_path, good):
+    import importlib
+    import sys
+    import gateway.rag  # noqa: F401
+    import gateway.domain as domain
+    import gateway.llm as llm
+    import gateway.rag as rag
+    monkeypatch.setenv("PRAXIS_VERTICAL", "jmo")
+    domain._config = domain._active = llm._config = rag._config = None
+    cfg = {**domain._load_config(), "review": {"path": str(tmp_path / "r.jsonl")}}
+    cfg["server"] = {**cfg.get("server", {}), "ui_dir": good}
+    domain._config = llm._config = rag._config = cfg
+    sys.modules.pop("gateway.main", None)
+    try:
+        main = importlib.import_module("gateway.main")
+        assert main.ui_dir in ((ROOT / "core" / "ui").resolve(), (ROOT / "verticals" / "jmo" / "ui").resolve())
+    finally:
+        sys.modules.pop("gateway.main", None)
+        domain._config = domain._active = llm._config = rag._config = None

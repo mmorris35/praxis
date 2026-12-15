@@ -265,9 +265,25 @@ MUTANTS = [
         "id": "V4",
         "what": "server.ui_dir is ignored (every vertical served core's UI)",
         "file": "core/gateway/main.py",
-        "old": '    return (base / rel).resolve() if rel else base / "ui"\n',
-        "new": '    return base / "ui"\n',
+        "old": "    path = (base / rel).resolve()\n",
+        "new": '    path = base / "ui"\n',
         "twins": ["test_v1_jmo_serves_its_own_ui"],
+    },
+    {
+        "id": "V5",
+        "what": "server.ui_dir is no longer contained (a stray ../.. serves the repo root)",
+        "file": "core/gateway/main.py",
+        "old": "    if not any(path == a or a in path.parents for a in allowed):\n",
+        "new": "    if False:\n",
+        "twins": ["test_v1_ui_dir_only_core_ui_or_active_vertical_ui"],
+    },
+    {
+        "id": "V6",
+        "what": "ui_dir may be anywhere in core/ again (config, logs, source served)",
+        "file": "core/gateway/main.py",
+        "old": '    allowed = [(base / "ui").resolve()] + ',
+        "new": '    allowed = [base.resolve()] + ',
+        "twins": ["test_v1_ui_dir_only_core_ui_or_active_vertical_ui"],
     },
 ]
 
