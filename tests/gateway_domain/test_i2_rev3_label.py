@@ -112,7 +112,7 @@ R2_PAGES = [["3.1   ACCESS CONTROL", "3.1.1 Limit system access to authorized us
 
 def test_i2_r1_ingest_full_rebuild_keeps_rev2(tmp_path, monkeypatch, configure):
     targets = _readme_pdf_targets()
-    cfg = yaml.safe_load((EXAMPLE / "config" / "gateway.yaml").read_text(encoding="utf-8"))
+    cfg = yaml.safe_load((ROOT / "verticals" / "cmmc" / "gateway.yaml").read_text(encoding="utf-8"))
     searched = [cfg["rag"]["collection"], *cfg["rag"].get("extra_collections", [])]
     assert set(targets) == {"NIST.SP.800-171r2.pdf", "NIST.SP.800-171a.pdf"}
     assert all(t in searched for t in targets.values()), (targets, searched)

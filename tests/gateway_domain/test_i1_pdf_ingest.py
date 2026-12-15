@@ -82,7 +82,7 @@ class MemoryCollection:
 def cmmc_chunking(tmp_path, monkeypatch, regions):
     """The cmmc profile's chunking data, with regions for the fixture documents."""
     import gateway.domain as domain
-    base = yaml.safe_load((domain.DOMAINS_DIR / "cmmc.yaml").read_text())
+    base = yaml.safe_load((domain.VERTICALS_DIR / "cmmc" / "domain.yaml").read_text())
     (tmp_path / "fixture.yaml").write_text(yaml.safe_dump({**base, "regions": regions}))
     with monkeypatch.context() as m:
         m.setattr(domain, "DOMAINS_DIR", tmp_path)

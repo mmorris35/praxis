@@ -1,6 +1,6 @@
 # CMMC-Buddy domain profile. Data only: it carries no prompt text (every domain
 # sends the one instruction in core/config/instruction.txt). Select it with
-# `domain: cmmc` in core/config/gateway.yaml.
+# PRAXIS_VERTICAL=cmmc (or `domain: cmmc` in a core/config/gateway.yaml).
 name: "CMMC-Buddy"
 refusal_message: "I can only answer CMMC and cybersecurity compliance questions. Please rephrase your question."
 expert_key_env: "CMMC_EXPERT_KEY"

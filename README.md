@@ -335,7 +335,7 @@ Two profiles ship:
   numbers by `control_id` metadata, so a lookup only pins a catalog control),
   and the requirement-chunking regions for NIST SP 800-171 Rev. 2 and 800-171A.
 
-Retrieval has a regression set, `tests/retrieval/cases.yaml`. To measure hit@k
+Retrieval has a regression set, `verticals/cmmc/cases.yaml`. To measure hit@k
 against an index (point it at a copy; Chroma can write on open):
 
 ```bash

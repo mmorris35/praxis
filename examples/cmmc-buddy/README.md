@@ -21,7 +21,7 @@ wording differ from Rev 3. Rev 2 and its assessment procedures (SP 800-171A)
 are loaded from NIST's PDFs with `praxis ingest pdf --domain cmmc` into their
 own collection, `nist-800-171r2`, one chunk per requirement with `control_id` =
 the Rev 2 id (`3.1.1`). `ingest_full` deletes and rebuilds `cmmc-guidelines`
-only, so it never drops Rev 2. `config/gateway.yaml` searches the collection
+only, so it never drops Rev 2. `verticals/cmmc/gateway.yaml` searches the collection
 (`rag.extra_collections`), and the cmmc exact-ID rule applies to it (its name
 contains `nist`):
 
@@ -71,9 +71,7 @@ source .venv/bin/activate
 # Install dependencies
 pip install -r requirements.txt
 
-# Copy and configure
-cp config/gateway.yaml.template config/gateway.yaml
-# Edit gateway.yaml with your API keys
+# Configuration is the cmmc vertical: verticals/cmmc/{gateway.yaml, domain.yaml, cases.yaml, ui/}
 
 # Set environment variables
 export ANTHROPIC_API_KEY="your-key"
@@ -83,8 +81,8 @@ export CMMC_EXPERT_KEY="a-long-random-key"   # enables refinements for review
 python -m ingest.ingest_full
 # NIST SP 800-171 Rev 2 and 800-171A from NIST's PDFs, into nist-800-171r2 (see above)
 
-# Run
-uvicorn gateway.main:app --host 0.0.0.0 --port 8081
+# Run (core's gateway serves the vertical; loopback by default)
+cd core && PRAXIS_VERTICAL=cmmc uvicorn gateway.main:app --host 127.0.0.1 --port 8081
 ```
 
 ## Sample Queries

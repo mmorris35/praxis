@@ -1,3 +1,4 @@
+# CMMC vertical (moved from examples/cmmc-buddy/config). Served by core with PRAXIS_VERTICAL=cmmc.
 domain: cmmc
 
 rag:
@@ -14,5 +15,6 @@ llm:
   max_tokens: 2000
 
 server:
-  host: 0.0.0.0
+  host: 127.0.0.1          # loopback, like every vertical; expose deliberately (e.g. tailnet) per deployment
   port: 8081
+  ui_dir: ../verticals/cmmc/ui   # relative to core/
