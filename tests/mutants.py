@@ -519,6 +519,38 @@ MUTANTS = [
         "new": "    if False:\n        raise DocsError(f\"source {name!r}: type docs needs `commit`",
         "twins": ["test_c2c_row_values_refused"],
     },
+    {
+        "id": "D9",
+        "what": "W1a: a clone edited after fetch is read under the commit's URL",
+        "file": "core/ingest/docs.py",
+        "old": "    if changed:\n",
+        "new": "    if False:\n",
+        "twins": ["test_c2c_edited_file_after_fetch_refused"],
+    },
+    {
+        "id": "D10",
+        "what": "W1b: a docs row's name may leave the cache or share another row's folder",
+        "file": "core/ingest/docs.py",
+        "old": '    if not NAME.match(name or ""):\n',
+        "new": "    if False:\n",
+        "twins": ["test_c2c_row_name_that_could_leave_or_share_the_cache_refused"],
+    },
+    {
+        "id": "D11",
+        "what": "N1: glob or pathspec characters in a docs row's paths pass",
+        "file": "core/ingest/docs.py",
+        "old": "GLOB = re.compile(",
+        "new": "GLOB = re.compile(r'(?!x)x') or re.compile(",
+        "twins": ["test_c2c_glob_paths_refused"],
+    },
+    {
+        "id": "D12",
+        "what": "a re-fetch keeps local edits in the clone instead of restoring the commit's files",
+        "file": "core/ingest/docs.py",
+        "old": '    _git(clone, "checkout", "-q", "--force", "--detach", commit)',
+        "new": '    _git(clone, "checkout", "-q", "--detach", commit)',
+        "twins": ["test_c2c_edited_file_after_fetch_refused"],
+    },
 ]
 
 IGNORE = shutil.ignore_patterns(".git", ".venv", "venv", "__pycache__", ".pytest_cache", "logs")

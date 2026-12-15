@@ -81,8 +81,44 @@ def test_c2c_tampered_file_that_resolves_outside_refused(upstream, cache, tmp_pa
     outside.write_text("NOT FROM THE REPO " * 10)
     (clone / "docs" / "a.md").unlink()
     os.symlink(outside, clone / "docs" / "a.md")  # git still records a regular file; the disk says otherwise
+    with pytest.raises(docs.DocsError, match=r"differs from the pinned commit"):
+        docs.check(r)  # W1a catches it first
     with pytest.raises(docs.DocsError, match=r"docs/a.md is a symlink or resolves outside the clone"):
-        docs.docs_chunks(r, docs.check(r))
+        docs.docs_chunks(r, clone)  # and the read refuses it on its own (defence in depth)
+
+
+def test_c2c_edited_file_after_fetch_refused(upstream, cache):
+    """W1a (Bilby): a file edited in the clone after fetch is never read under the commit's URL."""
+    up, first, _ = upstream
+    r = row(up, first)
+    clone = docs.fetch(r)
+    (clone / "docs" / "a.md").write_text(BODY + "\nINJECTED TEXT NOT IN THE COMMIT\n")
+    with pytest.raises(docs.DocsError, match=r"differs from the pinned commit under its paths .*docs/a.md"):
+        docs.check(r)
+    docs.fetch(r)  # a re-fetch restores the commit's files
+    ids, texts, _ = docs.docs_chunks(r, docs.check(r))
+    assert not any("INJECTED" in t for t in texts)
+
+
+@pytest.mark.parametrize("name", ["..", ".", "", ".hidden", "a/b", "../escape", "a\\b"])
+def test_c2c_row_name_that_could_leave_or_share_the_cache_refused(upstream, cache, name):
+    """W1b (Bilby): a docs row's name is its clone folder, used as is; anything that could leave the cache or be
+    rewritten into another row's folder is refused before git runs."""
+    up, first, _ = upstream
+    with pytest.raises(docs.DocsError, match="a docs row's name must be"):
+        docs.fetch({**row(up, first), "name": name})
+    assert not (cache.parent / ".git").exists()  # nothing was initialised beside or above the cache
+    assert {p.name for p in cache.parent.iterdir()} <= {"cache", "up"}
+
+
+@pytest.mark.parametrize("paths", ["do*", "docs,ot?er", "[d]ocs", ":(glob)docs"])
+def test_c2c_glob_paths_refused(upstream, cache, paths):
+    """N1: paths are literal folders; a glob or pathspec character is refused (fetch and check)."""
+    up, first, _ = upstream
+    with pytest.raises(docs.DocsError, match="literal folders"):
+        docs.fetch(row(up, first, paths=paths))
+    with pytest.raises(docs.DocsError, match="literal folders"):
+        docs.check(row(up, first, paths=paths))
 
 
 def test_c2c_wrong_commit_refused(upstream, cache):

@@ -15,6 +15,8 @@ import subprocess
 from pathlib import Path
 
 SHA = re.compile(r"^[0-9a-f]{40}$")
+NAME = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$")  # the clone's folder name as is: no "/", no leading "."
+GLOB = re.compile(r"[*?\[\]!:\\]")  # paths are literal folders, never patterns
 CACHE_ENV = "PRAXIS_DOCS_CACHE"
 SAFE_GIT = ["-c", "core.symlinks=false", "-c", "submodule.recurse=false", "-c", "filter.lfs.smudge=",
             "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false", "-c", "core.hooksPath=/dev/null"]
@@ -29,7 +31,13 @@ def cache_dir() -> Path:
 
 
 def clone_path(row: dict) -> Path:
-    return cache_dir() / re.sub(r"[^A-Za-z0-9_.-]", "_", row["name"])
+    """The row's clone: <cache>/<row name>, the name used as is. A name that could leave the cache (empty, ".",
+    "..", a leading ".", "/") or be rewritten into another row's folder is refused, so every row has its own."""
+    name = row["name"]
+    if not NAME.match(name or ""):
+        raise DocsError(f"source {name!r}: a docs row's name must be letters, digits, '_', '-' or '.', and not start "
+                        f"with '.': refused")
+    return cache_dir() / name
 
 
 def row_paths(row: dict) -> list[str]:
@@ -37,7 +45,7 @@ def row_paths(row: dict) -> list[str]:
 
 
 def _git(clone: Path, *args) -> str:
-    env = {**os.environ, "GIT_LFS_SKIP_SMUDGE": "1", "GIT_TERMINAL_PROMPT": "0"}
+    env = {**os.environ, "GIT_LFS_SKIP_SMUDGE": "1", "GIT_TERMINAL_PROMPT": "0", "GIT_LITERAL_PATHSPECS": "1"}
     out = subprocess.run(["git", *SAFE_GIT, "-C", str(clone), *args], capture_output=True, text=True, env=env)
     if out.returncode:
         raise DocsError(f"{clone}: git {args[0]} failed: {out.stderr.strip()[:300]}")
@@ -55,6 +63,8 @@ def check(row: dict) -> Path:
         raise DocsError(f"source {name!r}: type docs needs `commit`, a full 40-hex sha (no branch, no @main)")
     if not paths or any(p.startswith(("/", "..")) or "/../" in f"/{p}/" for p in paths):
         raise DocsError(f"source {name!r}: type docs needs `paths`, directories inside the repo")
+    if any(GLOB.search(p) for p in paths):
+        raise DocsError(f"source {name!r}: paths are literal folders; a glob or pathspec character is refused")
     if not str(row.get("chunk_max") or "2000").strip().isdigit():
         raise DocsError(f"source {name!r}: chunk_max must be a whole number")
     clone = clone_path(row)
@@ -69,6 +79,10 @@ def check(row: dict) -> Path:
     missing = [p for p in paths if not (clone / p).is_dir()]
     if missing:
         raise DocsError(f"source {name!r}: clone {clone} lacks {', '.join(missing)} (a mis-sparse clone?): refused")
+    changed = _git(clone, "status", "--porcelain", "--untracked-files=no", "--", *paths).strip()
+    if changed:
+        raise DocsError(f"source {name!r}: clone {clone} differs from the pinned commit under its paths "
+                        f"({changed.splitlines()[0].strip()}): refused; re-run `praxis ingest fetch`")
     return clone
 
 
@@ -76,6 +90,8 @@ def fetch(row: dict) -> Path:
     """Clone the row's repo at its commit, sparse to its paths, safely; then check() it."""
     clone = clone_path(row)
     commit = (row.get("commit") or "").strip()
+    if any(GLOB.search(p) for p in row_paths(row)):
+        raise DocsError(f"source {row['name']!r}: paths are literal folders; a glob or pathspec character is refused")
     if not SHA.match(commit):
         raise DocsError(f"source {row['name']!r}: type docs needs `commit`, a full 40-hex sha")
     clone.mkdir(parents=True, exist_ok=True)
@@ -84,7 +100,7 @@ def fetch(row: dict) -> Path:
         _git(clone, "remote", "add", "origin", row["url"])
     _git(clone, "sparse-checkout", "set", "--no-cone", *[f"/{p}/" for p in row_paths(row)])
     _git(clone, "fetch", "-q", "--depth", "1", "--filter=blob:none", "--no-recurse-submodules", "origin", commit)
-    _git(clone, "checkout", "-q", "--detach", commit)
+    _git(clone, "checkout", "-q", "--force", "--detach", commit)  # a re-fetch restores the commit's files
     return check(row)
 
 
