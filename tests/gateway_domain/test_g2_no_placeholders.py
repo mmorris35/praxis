@@ -1,12 +1,12 @@
 """G2: no placeholder or credential literals in indexable content: everything
-under an ingest/ or data/ directory, plus the jmo example's ingest scripts."""
+under an ingest/ or data/ directory."""
 
 import re
 
 from conftest import ROOT
 
 FORBIDDEN = re.compile(r'YOUR_[A-Z_]+|Password\s*=\s*"|TempPassword|Select-MgProfile')
-EXTRA = ["examples/jmo/download.py", "examples/jmo/extract_and_load.py", "examples/jmo/load_batch.py"]
+EXTRA = []  # jmo's own loaders were retired (XOS P1d): every vertical ingests through core/ingest
 SKIP = {".git", ".venv", "venv", "__pycache__", "chroma"}
 
 
