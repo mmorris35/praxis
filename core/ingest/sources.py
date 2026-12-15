@@ -47,7 +47,28 @@ class PdfSource:
     # Contract (api 1): chunks(row, ctx) -> (ids, documents, metadatas); every chunk's metadata source == row name.
 
 
-BUILTINS = {"pdf": PdfSource()}
+class OscalSource:
+    """An OSCAL catalog (JSON) inside the repo: one chunk per control. Optional column `ids`: blank or
+    "normalized" (03.01.01 -> 3.1.1), or "published" (the catalog's own sort-ids)."""
+    api = API
+    name = "oscal"
+
+    def check(self, row: dict) -> None:
+        f = (row.get("file") or "").strip()
+        path = (ROOT / f).resolve() if f else None
+        if not path or path.suffix.lower() != ".json" or not path.is_file() or ROOT not in path.parents:
+            raise SourceError(f"source {row['name']!r}: type oscal needs `file`, an OSCAL JSON inside the repo; "
+                              f"got {f or 'nothing'!r} (skip it with --skip {row['name']})")
+        if (row.get("ids") or "").strip() not in ("", "normalized", "published"):
+            raise SourceError(f"source {row['name']!r}: ids must be blank, normalized or published; "
+                              f"got {row['ids']!r}")
+
+    def chunks(self, row: dict, ctx: dict):
+        from core.ingest.oscal import oscal_chunks
+        return oscal_chunks(ROOT / row["file"], row["name"], row["url"], (row.get("ids") or "").strip())
+
+
+BUILTINS = {"pdf": PdfSource(), "oscal": OscalSource()}
 
 
 def _allowed(extra: tuple = ()) -> set:

@@ -202,6 +202,33 @@ def test_c2_progress_counts_rows(tmp_path, monkeypatch):
     assert seen == [(1, 2, "n1", 1), (2, 2, "n2", 1)]
 
 
+def test_c2_oscal_row_checks(tmp_path, monkeypatch):
+    """An oscal row needs a JSON file inside the repo and a known ids mode; refused by name before any write."""
+    _eps(monkeypatch)
+    vdir = _vertical(tmp_path / "repo", monkeypatch, [])
+    (tmp_path / "repo" / "c.json").write_text('{"catalog": {}}')
+    (tmp_path / "repo" / "c.txt").write_text("{}")
+    (tmp_path / "outside.json").write_text("{}")
+    head = "name\turl\tlicence\ttype\tfile\tids\n"
+    for file, ids, err in (("", "", "type oscal needs `file`"), ("c.txt", "", "type oscal needs `file`"),
+                           ("../outside.json", "", "type oscal needs `file`"), ("c.json", "rev2", "ids must be")):
+        (vdir / "sources.tsv").write_text(head + f"o\thttps://example.org/o\tpublic\toscal\t{file}\t{ids}\n")
+        with pytest.raises(sources.SourceError, match=err):
+            sources.plan("t")
+    (vdir / "sources.tsv").write_text(head + "o\thttps://example.org/o\tpublic\toscal\tc.json\tpublished\n")
+    assert [r["name"] for r, _ in sources.plan("t")] == ["o"]
+
+
+def test_c2_cmmc_requires_its_overlay(tmp_path):
+    """W2 for cmmc: a public-only build is refused unless asked for, explicitly, with a header-only overlay."""
+    with pytest.raises(sources.SourceError, match="requires a source overlay"):
+        sources.plan("cmmc")
+    empty = tmp_path / "public-only.tsv"
+    empty.write_text("name\turl\tlicence\ttype\n")
+    assert [r["name"] for r, _ in sources.plan("cmmc", extra=[empty])] == [
+        "800-53", "800-171 Rev 3", "CSF-2.0", "FedRAMP-HIGH"]
+
+
 def test_c2_jmo_plan_names_its_refusals():
     """The real jmo list: the VA rows have no file, Freddie Mac's licence is unconfirmed; both refused by name."""
     with pytest.raises(sources.SourceError, match="VA_Lenders_Handbook_26-7"):

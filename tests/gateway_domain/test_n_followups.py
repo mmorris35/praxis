@@ -3,7 +3,7 @@ this repository as source_copy. N2: the UIs post the field names /api/correct
 accepts."""
 
 import importlib
-import importlib.util
+import json
 import re
 import sys
 
@@ -14,32 +14,34 @@ from conftest import ROOT
 NIST = re.compile(r"^https://github\.com/usnistgov/oscal-content/blob/[0-9a-f]{40}/nist\.gov/.+\.json$")
 
 
-def _ingest_full():
+def cmmc_oscal_rows() -> dict:
+    """The cmmc vertical's oscal rows (verticals/cmmc/sources.tsv), by name."""
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
-    path = ROOT / "examples" / "cmmc-buddy" / "ingest" / "ingest_full.py"
-    spec = importlib.util.spec_from_file_location("ingest_full_n1", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    from core.ingest import sources
+    return {r["name"]: r for r in sources.read_rows(ROOT / "verticals" / "cmmc" / "sources.tsv") if r["type"] == "oscal"}
 
 
 def test_n1_oscal_source_url_is_the_published_nist_catalog(tmp_path):
-    mod = _ingest_full()
-    structured = ROOT / "examples" / "cmmc-buddy" / "data" / "structured"
-    for name in ("800-53-rev5.json", "800-171-rev3.json", "csf-2.0.json"):
-        p = mod.provenance(name, structured / name)
-        assert NIST.match(p["source_url"]), p
-        assert p["source_copy"] and p["source_copy"] != p["source_url"]
-        assert p["source_copy"].endswith("examples/cmmc-buddy/data/structured/" + name)
-    fedramp = mod.provenance("fedramp-high.json", structured / "fedramp-high.json")
-    assert fedramp["source_url"] == fedramp["source_copy"]  # no reachable publisher URL
+    from core.ingest import sources
+    from core.ingest.oscal import oscal_chunks
+    rows = cmmc_oscal_rows()
+    assert set(rows) == {"800-53", "800-171 Rev 3", "CSF-2.0", "FedRAMP-HIGH"}
+    for name in ("800-53", "800-171 Rev 3", "CSF-2.0"):
+        assert NIST.match(rows[name]["url"]), rows[name]
+    # FedRAMP's publisher repository no longer resolves: it cites this repository's copy, pinned to a commit
+    assert re.match(r"^https://github\.com/mmorris35/praxis/blob/[0-9a-f]{40}/examples/cmmc-buddy/data/structured/"
+                    r"fedramp-high\.json$", rows["FedRAMP-HIGH"]["url"])
 
-    catalog = {"catalog": {"groups": [{"id": "ac", "title": "Access Control", "controls": [
-        {"id": "ac-2", "title": "Account Management", "parts": [{"prose": "Manage accounts."}]}]}]}}
-    info = {**mod.SOURCES["800-53-rev5.json"], **mod.provenance("800-53-rev5.json", structured / "800-53-rev5.json")}
-    (chunk,) = mod.extract_controls(catalog, info)
-    assert NIST.match(chunk["source_url"]) and chunk["source_copy"] == info["source_copy"]
+    catalog = tmp_path / "c.json"
+    catalog.write_text(json.dumps({"catalog": {"groups": [{"id": "ac", "title": "Access Control", "controls": [
+        {"id": "ac-2", "title": "Account Management", "parts": [{"prose": "Manage accounts."}]}]}]}}))
+    row = rows["800-53"]
+    ids, docs, metas = oscal_chunks(catalog, row["name"], row["url"])
+    assert ids == ["800-53_AC-2"] and docs == ["Control AC-2: Account Management\n\nFamily: Access Control\n\nManage accounts."]
+    assert NIST.match(metas[0]["source_url"]) and metas[0]["source_copy"] != metas[0]["source_url"]
+    assert metas[0]["source_copy"].endswith("c.json") and len(metas[0]["source_sha256"]) == 64
+    sources.OscalSource().check(row)  # the real file is there
 
 
 def _ui_fields(html):

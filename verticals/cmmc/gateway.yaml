@@ -1,9 +1,14 @@
 # CMMC vertical (moved from examples/cmmc-buddy/config). Served by core with PRAXIS_VERTICAL=cmmc.
 domain: cmmc
 
+# `praxis ingest vertical cmmc` needs the deployment's source overlay (--extra): a public-only build is refused.
+ingest:
+  requires_overlay: true
+
 rag:
   collection: cmmc-guidelines
-  # NIST SP 800-171 Rev 2 + 800-171A (PDF ingest); ingest_full never rebuilds it
+  # NIST SP 800-171 Rev 2 + 800-171A (PDF ingest, see the example README); a re-ingest replaces by source, never
+  # a whole collection
   extra_collections: [nist-800-171r2]
   top_k: 12
   chroma_path: ./data/chroma

@@ -20,8 +20,8 @@ CMMC Level 2 assesses against NIST SP 800-171 **Rev 2**, whose numbering and
 wording differ from Rev 3. Rev 2 and its assessment procedures (SP 800-171A)
 are loaded from NIST's PDFs with `praxis ingest pdf --domain cmmc` into their
 own collection, `nist-800-171r2`, one chunk per requirement with `control_id` =
-the Rev 2 id (`3.1.1`). `ingest_full` deletes and rebuilds `cmmc-guidelines`
-only, so it never drops Rev 2. `verticals/cmmc/gateway.yaml` searches the collection
+the Rev 2 id (`3.1.1`). A re-ingest replaces one source's chunks by its name,
+never a whole collection, so it never drops Rev 2. `verticals/cmmc/gateway.yaml` searches the collection
 (`rag.extra_collections`), and the cmmc exact-ID rule applies to it (its name
 contains `nist`):
 
@@ -77,8 +77,10 @@ pip install -r requirements.txt
 export ANTHROPIC_API_KEY="your-key"
 export CMMC_EXPERT_KEY="a-long-random-key"   # enables refinements for review
 
-# Ingest data (requires Ollama with nomic-embed-text)
-python -m ingest.ingest_full
+# Ingest the OSCAL catalogs: the rows of verticals/cmmc/sources.tsv (type oscal), from the repo root.
+# cmmc requires its source overlay (--extra); a public-only build passes a header-only overlay on purpose.
+printf 'name\turl\tlicence\ttype\n' > public-only.tsv
+praxis ingest vertical cmmc --extra public-only.tsv
 # NIST SP 800-171 Rev 2 and 800-171A from NIST's PDFs, into nist-800-171r2 (see above)
 
 # Run (core's gateway serves the vertical; loopback by default)

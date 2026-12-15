@@ -26,8 +26,9 @@ export ANTHROPIC_API_KEY="your-key"
 export OLLAMA_URL="http://localhost:11434"  # or your Ollama server
 export CMMC_EXPERT_KEY="a-long-random-key"  # enables /api/correct (refinements for review)
 
-# Ingest data
-PYTHONPATH=../.. python ingest/ingest_full.py
+# Ingest data: every row of verticals/cmmc/sources.tsv, through one writer. cmmc requires a source overlay;
+# for a public-only build, pass a header-only one on purpose (printf 'name\turl\tlicence\ttype\n' > public-only.tsv)
+(cd ../.. && python praxis_cli.py ingest vertical cmmc --extra public-only.tsv)
 
 # Run
 uvicorn core.gateway.main:app --port 8081
