@@ -44,6 +44,7 @@ class PdfSource:
     def chunks(self, row: dict, ctx: dict):
         from core.ingest.pdf import pdf_chunks
         return pdf_chunks(ROOT / row["file"], ctx["collection"], row["url"], ctx.get("chunking"), row["name"])
+    # Contract (api 1): chunks(row, ctx) -> (ids, documents, metadatas); every chunk's metadata source == row name.
 
 
 BUILTINS = {"pdf": PdfSource()}
@@ -117,12 +118,16 @@ def plan(vertical: str, extra: list = (), allow_plugins: tuple = (), skip: tuple
     return out
 
 
-def ingest_vertical(vertical: str, open_collection, primary: str, chunking: dict | None, **kw) -> list[tuple[str, int]]:
-    """Plan (all refusals first), then write each row through guard.replace_chunks. Returns [(name, chunks)]."""
+def ingest_vertical(vertical: str, open_collection, primary: str, chunking: dict | None, progress=None,
+                    **kw) -> list[tuple[str, int]]:
+    """Plan (all refusals first), then write each row through guard.replace_chunks, scoped to the row's name (the
+    writer decides what is replaced, never the adapter). Returns [(name, chunks)]; progress(k, n, name, chunks)."""
     from core.ingest.guard import replace_chunks
-    done = []
-    for row, adapter in plan(vertical, **kw):
+    rows, done = plan(vertical, **kw), []
+    for k, (row, adapter) in enumerate(rows, 1):
         collection = (row.get("collection") or "").strip() or primary
-        ids, docs, metas, where = adapter.chunks(row, {"collection": collection, "chunking": chunking})
-        done.append((row["name"], replace_chunks(open_collection(collection), where, ids, docs, metas)))
+        ids, docs, metas = adapter.chunks(row, {"collection": collection, "chunking": chunking})
+        done.append((row["name"], replace_chunks(open_collection(collection), row["name"], ids, docs, metas)))
+        if progress:
+            progress(k, len(rows), row["name"], done[-1][1])
     return done

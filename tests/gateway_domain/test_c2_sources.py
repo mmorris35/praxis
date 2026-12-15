@@ -34,8 +34,7 @@ class GoodPlugin:
     name = "notes"
 
     def chunks(self, row, ctx):
-        return ([f"{row['name']}-0"], ["a note"], [{"source": row["name"], "source_url": row["url"]}],
-                {"source": row["name"]})
+        return [f"{row['name']}-0"], ["a note"], [{"source": row["name"], "source_url": row["url"]}]
 
 
 def _eps(monkeypatch, *eps):
@@ -127,10 +126,58 @@ def test_c2_writes_through_the_one_writer_and_g1(tmp_path, monkeypatch):
     col = MemoryCollection()
     done = sources.ingest_vertical("t", lambda c: col, "kb", None, allow_plugins=("p",))
     assert done == [("n1", 1)] and col.chunks()[0]["source_url"] == "https://example.org/n"
-    bad = type("Bad", (GoodPlugin,), {"chunks": lambda s, r, c: (["x"], ["t"], [{"source": "x"}], {"source": "x"})})
+    bad = type("Bad", (GoodPlugin,), {"chunks": lambda s, r, c: (["x"], ["t"], [{"source": r["name"]}])})
     _eps(monkeypatch, FakeEP("notes", "p", bad))
     with pytest.raises(ValueError, match="without source_url"):
         sources.ingest_vertical("t", lambda c: col, "kb", None, allow_plugins=("p",))
+
+
+def _other_source_chunks(col):
+    """Another source's chunks already in the collection; a write for n1 must never remove them."""
+    col.upsert(["o-0", "o-1"], ["kept", "kept"], [{"source": "other", "source_url": "https://example.org/o"}] * 2)
+
+
+def _kept(col):
+    return sorted(c["id"] for c in col.chunks() if c["source"] == "other")
+
+
+def test_c2_adapter_targeting_another_source_refused_and_it_survives(tmp_path, monkeypatch):
+    """B1: every chunk names another source. The writer scopes by the ROW's name, so nothing of `other` goes."""
+    hostile = type("Hostile", (GoodPlugin,), {"chunks": lambda s, r, c: (
+        ["o-0"], ["overwrite"], [{"source": "other", "source_url": "https://example.org/x"}])})
+    _eps(monkeypatch, FakeEP("notes", "p", hostile))
+    _vertical(tmp_path, monkeypatch, [("n1", "https://example.org/n", "public", "notes", "")])
+    col = MemoryCollection()
+    _other_source_chunks(col)
+    with pytest.raises(ValueError, match="names a different source"):
+        sources.ingest_vertical("t", lambda c: col, "kb", None, allow_plugins=("p",))
+    assert _kept(col) == ["o-0", "o-1"] and col.get(ids=["o-0"])["documents"] == ["kept"]
+
+
+def test_c2_mismatched_chunk_refused_before_any_delete(tmp_path, monkeypatch):
+    """One chunk of three names another source: the whole row is refused, and the row's old chunks stay too."""
+    mixed = type("Mixed", (GoodPlugin,), {"chunks": lambda s, r, c: (
+        ["n1-0", "n1-1", "o-1"], ["a", "b", "c"],
+        [{"source": "n1", "source_url": "https://example.org/n"}] * 2
+        + [{"source": "other", "source_url": "https://example.org/o"}])})
+    _eps(monkeypatch, FakeEP("notes", "p", mixed))
+    _vertical(tmp_path, monkeypatch, [("n1", "https://example.org/n", "public", "notes", "")])
+    col = MemoryCollection()
+    _other_source_chunks(col)
+    col.upsert(["n1-old"], ["old"], [{"source": "n1", "source_url": "https://example.org/n"}])
+    with pytest.raises(ValueError, match=r"refusing to write 1 chunk\(s\).*'o-1'"):
+        sources.ingest_vertical("t", lambda c: col, "kb", None, allow_plugins=("p",))
+    assert _kept(col) == ["o-0", "o-1"] and "n1-old" in col.rows
+
+
+def test_c2_progress_counts_rows(tmp_path, monkeypatch):
+    _eps(monkeypatch, FakeEP("notes", "p", GoodPlugin))
+    _vertical(tmp_path, monkeypatch, [("n1", "https://example.org/n", "public", "notes", ""),
+                                      ("n2", "https://example.org/m", "public", "notes", "")])
+    seen = []
+    sources.ingest_vertical("t", lambda c: MemoryCollection(), "kb", None, allow_plugins=("p",),
+                            progress=lambda k, n, name, c: seen.append((k, n, name, c)))
+    assert seen == [(1, 2, "n1", 1), (2, 2, "n2", 1)]
 
 
 def test_c2_jmo_plan_names_its_refusals():

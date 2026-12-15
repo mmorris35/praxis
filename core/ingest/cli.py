@@ -65,11 +65,11 @@ def vertical(vertical: str, extra, allow_plugins, skip, allow_unconfirmed, dry_r
             return
         cfg = yaml.safe_load((sources.ROOT / "verticals" / vertical / "gateway.yaml").read_text()) or {}
         chroma_path = str(Path(__file__).parent.parent / cfg["rag"]["chroma_path"])
-        done = sources.ingest_vertical(vertical, lambda c: open_collection(chroma_path, c), cfg["rag"]["collection"],
-                                       load_domain(cfg["domain"])["chunking"], **kw)
-    except sources.SourceError as e:
+        sources.ingest_vertical(
+            vertical, lambda c: open_collection(chroma_path, c), cfg["rag"]["collection"],
+            load_domain(cfg["domain"])["chunking"],
+            progress=lambda k, n, name, c: click.echo(f"{k} of {n} rows done: {name} ({c} chunks)"), **kw)
+    except ValueError as e:  # SourceError is a ValueError; so are the writer's refusals
         raise click.ClickException(str(e)) from None
-    for name, n in done:
-        click.echo(f"{name}: {n} chunks")
     for name in skip:
         click.echo(f"skipped by name: {name}")

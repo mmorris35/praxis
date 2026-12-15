@@ -397,6 +397,23 @@ MUTANTS = [
         "new": "        if False:\n",
         "twins": ["test_c2_unconfirmed_licence_refused_unless_allowed_or_skipped"],
     },
+    {
+        "id": "S7",
+        "what": "the adapter chooses the replace scope again (the writer takes it from the chunks, not the row)",
+        "file": "core/ingest/sources.py",
+        "old": '        done.append((row["name"], replace_chunks(open_collection(collection), row["name"], ids, docs, metas)))\n',
+        "new": '        done.append((row["name"], replace_chunks(open_collection(collection), (metas[0] if metas else {}).get("source", row["name"]), ids, docs, metas)))\n',
+        "twins": ["test_c2_adapter_targeting_another_source_refused_and_it_survives"],
+    },
+    {
+        "id": "S8",
+        "what": "a chunk naming another source is written (the writer's per-chunk check is gone)",
+        "file": "core/ingest/guard.py",
+        "old": "    if wrong:\n        raise ValueError(f\"refusing to write {len(wrong)}",
+        "new": "    if False:\n        raise ValueError(f\"refusing to write {len(wrong)}",
+        "twins": ["test_c2_adapter_targeting_another_source_refused_and_it_survives",
+                  "test_c2_mismatched_chunk_refused_before_any_delete"],
+    },
 ]
 
 IGNORE = shutil.ignore_patterns(".git", ".venv", "venv", "__pycache__", ".pytest_cache", "logs")

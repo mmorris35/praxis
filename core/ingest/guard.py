@@ -24,10 +24,19 @@ def add_chunks(collection, ids: list, documents: list, metadatas: list, upsert: 
     return len(ids)
 
 
-def replace_chunks(collection, where: dict, ids: list, documents: list, metadatas: list, batch: int = 50) -> int:
-    """The one writer for a source: delete what `where` matches (a re-ingest replaces), then add_chunks in batches.
-    Every ingest path (praxis ingest pdf, praxis ingest vertical, source plugins) writes through here."""
-    collection.delete(where=where)
+def replace_chunks(collection, value: str, ids: list, documents: list, metadatas: list, batch: int = 50,
+                   field: str = "source") -> int:
+    """The one writer: delete the chunks whose metadata `field` equals `value` (a re-ingest replaces), then
+    add_chunks in batches. The scope is one exact (field, value), and every chunk written must carry that same
+    value, so a write can only replace its own chunks (Bilby B1 on XOS C2a; the PR #13 class). Source plugins
+    never choose it: ingest_vertical passes the row's name. Every ingest path writes through here."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"refusing to write: no {field} to scope the replace to")
+    wrong = [ids[i] for i, m in enumerate(metadatas) if (m or {}).get(field) != value]
+    if wrong:
+        raise ValueError(f"refusing to write {len(wrong)} chunk(s) for {field} {value!r} whose metadata names a "
+                         f"different {field}, e.g. {wrong[0]!r}")
+    collection.delete(where={field: value})
     n = 0
     for b in range(0, len(ids), batch):
         n += add_chunks(collection, ids[b:b + batch], documents[b:b + batch], metadatas[b:b + batch], upsert=True)
