@@ -437,8 +437,8 @@ pip install -r requirements.txt
 cp config/gateway.yaml.template config/gateway.yaml
 # Edit with your API keys
 
-# Ingest & run
-python -m ingest.ingest_full
+# Ingest & run (every source the vertical lists, through one writer)
+praxis ingest vertical cmmc --extra <your overlay, or a header-only .tsv for public sources only>
 uvicorn gateway.main:app --host 0.0.0.0 --port 8081
 ```
 
