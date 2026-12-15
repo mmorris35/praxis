@@ -1,0 +1,150 @@
+"""P5a: the gateway's answer endpoints (/api/chat, /v1/chat/completions) can require a bearer key from a 0600
+file (server.api_key_file), the Hearth seam (design v1b B1); a Hearth-only vertical must set one; the vertical's
+on_praxis_outage is served to callers (Bilby, P5 plan v2 key 0e64be9e)."""
+
+import asyncio
+import importlib
+import os
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import yaml
+
+from conftest import ROOT
+
+REPLY = "Access is limited [1]. Also, call the vendor."
+
+
+def req(auth=None):
+    return SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"), headers={"authorization": auth} if auth else {})
+
+
+def keyfile(tmp_path, text="the-key\n", mode=0o600, name="key"):
+    p = tmp_path / name
+    p.write_text(text)
+    p.chmod(mode)
+    return p
+
+
+def keyed_main(configure, monkeypatch, server=None, outage=None):
+    """gateway.main with this config's server section (and on_praxis_outage), imported fresh."""
+    import gateway.rag  # noqa: F401
+    cfg = configure("default", provider="anthropic")
+    if server is not None:
+        cfg["server"] = server
+    if outage is not None:
+        cfg["on_praxis_outage"] = outage
+    sys.modules.pop("gateway.main", None)
+    try:
+        return _main_with(cfg, configure, monkeypatch)
+    except Exception:
+        sys.modules.pop("gateway.main", None)
+        raise
+
+
+def _main_with(cfg, configure, monkeypatch):
+    import gateway.rag as rag
+    from gateway import llm
+    from test_p2_citation import OnePassage
+    from conftest import FakeAnthropic
+    fake = FakeAnthropic(text=REPLY)
+    monkeypatch.setattr(rag, "_get_collection", lambda name=None: OnePassage())
+    monkeypatch.setattr(rag, "_rerank", lambda q, chunks, k: chunks[:k])
+    monkeypatch.setattr(llm, "_make_client", lambda p, c: fake)
+    main = importlib.import_module("gateway.main")
+    main._fake = fake
+    return main
+
+
+def both(main, auth):
+    chat = asyncio.run(main.api_chat(main.ChatRequest(message="What does 3.1.1 require?"), req(auth)))
+    comp = main.CompletionRequest(messages=[main.CompletionMessage(role="user", content="What does 3.1.1 require?")])
+    compat = asyncio.run(main.openai_compat(comp, req(auth)))
+    return chat, compat
+
+
+def status(resp):
+    return getattr(resp, "status_code", 200)
+
+
+def test_p5a_key_set_both_endpoints_refuse_before_anything_runs(configure, monkeypatch, tmp_path):
+    main = keyed_main(configure, monkeypatch, {"api_key_file": str(keyfile(tmp_path))})
+    try:
+        for auth in (None, "Bearer wrong", "the-key", "Basic the-key"):
+            chat, compat = both(main, auth)
+            assert (status(chat), status(compat)) == (401, 401), auth
+        assert main._fake.calls == []  # the model was never called on a 401
+        chat, compat = both(main, "Bearer the-key")
+        # the same citation check on both endpoints (the uncited sentence is dropped)
+        assert chat["response"] == "Access is limited [1]." and chat["uncited_dropped"] == 1
+        assert compat["choices"][0]["message"]["content"] == "Access is limited [1]."
+        assert len(main._fake.calls) == 2
+    finally:
+        sys.modules.pop("gateway.main", None)
+
+
+def test_p5a_key_unset_is_today(configure, monkeypatch):
+    main = keyed_main(configure, monkeypatch)
+    try:
+        chat, compat = both(main, None)
+        assert chat["response"] == "Access is limited [1]." and status(compat) == 200
+    finally:
+        sys.modules.pop("gateway.main", None)
+
+
+@pytest.mark.parametrize("case, err", [
+    ("open", "readable by group or others"), ("empty", "is empty"), ("missing", "does not exist"),
+    ("relative", "must be an absolute path"), ("link", "without following a link"), ("dir", "not a regular file"),
+])
+def test_p5a_bad_key_file_stops_the_gateway(configure, monkeypatch, tmp_path, case, err):
+    good = keyfile(tmp_path)
+    path = {"open": lambda: keyfile(tmp_path, mode=0o644, name="open"),
+            "empty": lambda: keyfile(tmp_path, text=" \n", name="empty"),
+            "missing": lambda: tmp_path / "nope",
+            "relative": lambda: Path("data/key"),
+            "link": lambda: (tmp_path / "link").symlink_to(good) or tmp_path / "link",
+            "dir": lambda: tmp_path}[case]()
+    from gateway.access import AccessError
+    with pytest.raises(AccessError, match=err):
+        keyed_main(configure, monkeypatch, {"api_key_file": str(path)})
+
+
+def test_p5a_hearth_only_vertical_never_runs_open(configure, monkeypatch, tmp_path):
+    from gateway.access import AccessError
+    with pytest.raises(AccessError, match="Hearth-only vertical never runs open"):
+        keyed_main(configure, monkeypatch, {"front_end": "hearth"})
+    main = keyed_main(configure, monkeypatch, {"front_end": "hearth", "api_key_file": str(keyfile(tmp_path))})
+    sys.modules.pop("gateway.main", None)
+    assert main.CHAT_KEY == "the-key"
+
+
+def test_p5a_every_hearth_only_vertical_commits_a_key_file(tmp_path):
+    """Planner and med (P4, P8) will declare server.front_end: hearth; this binds them when they land. Positive
+    control: a fixture vertical without the key is caught."""
+    def offenders(root):
+        out = []
+        for gw in sorted(root.glob("verticals/*/gateway.yaml")):
+            server = (yaml.safe_load(gw.read_text()) or {}).get("server") or {}
+            if server.get("front_end") == "hearth" and not server.get("api_key_file"):
+                out.append(gw.parent.name)
+        return out
+    assert offenders(ROOT) == []
+    (tmp_path / "verticals" / "x").mkdir(parents=True)
+    (tmp_path / "verticals" / "x" / "gateway.yaml").write_text("server: {front_end: hearth}\n")
+    assert offenders(tmp_path) == ["x"]
+
+
+def test_p5a_outage_policy_is_served_and_checked(configure, monkeypatch):
+    main = keyed_main(configure, monkeypatch, outage="refuse")
+    try:
+        chat, _ = both(main, None)
+        assert chat["on_praxis_outage"] == "refuse"
+        monkeypatch.setattr(main, "search_config", lambda: [])
+        assert asyncio.run(main.health())["on_praxis_outage"] == "refuse"
+    finally:
+        sys.modules.pop("gateway.main", None)
+    from gateway.access import AccessError
+    with pytest.raises(AccessError, match="on_praxis_outage must be one of"):
+        keyed_main(configure, monkeypatch, outage="maybe")

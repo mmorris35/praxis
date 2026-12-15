@@ -13,3 +13,13 @@ The path is decided in one place, `core/gateway/domain.py` `gateway_config_path(
 `server.ui_dir` (relative to `core/`) points the gateway at a vertical's UI; unset, it serves `core/ui`.
 `/api/correct` and its review file belong to the deployment, not the vertical: each running gateway writes the
 review file named by its own `review.path`, and nothing is shared or recalled across verticals (R1).
+
+Who may ask, and what callers do when Praxis is down (`core/gateway/access.py`, read once at startup):
+- `server.api_key_file` (optional): an absolute path (or `~`) to a regular file owned by the gateway's user, mode
+  0600, not empty. When set, `/api/chat` and `/v1/chat/completions` answer only callers sending
+  `Authorization: Bearer <key>` (401 before retrieval or the model runs). Both endpoints use the same check and the
+  same citation check. A bad file stops the gateway at startup, by name. Unset: as before (the web UI works open).
+- `server.front_end: hearth` marks a Hearth-only vertical (the planner, med): it must set `api_key_file`, so a copy
+  of it never runs open.
+- `on_praxis_outage: continue | refuse` (optional): served in every `/api/chat` reply and on `/api/health`, so the
+  Hearth hook can check the copy it must hold for when Praxis is down.
