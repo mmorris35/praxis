@@ -101,6 +101,27 @@ def _get_all_collection_names():
     return names
 
 
+def search_config_mismatches() -> list[str]:
+    """Served collections whose stored HNSW ef_search differs from the vertical's rag.ef_search (gateway.yaml), or
+    that are missing. Read-only: the gateway names a mismatch, never fixes it (`praxis ingest search-config` does).
+    An unset rag.ef_search means no requirement."""
+    want = _load_config()["rag"].get("ef_search")
+    if want is None:
+        return []
+    client = _get_client()
+    present = {getattr(c, "name", c) for c in client.list_collections()}
+    out = []
+    for name in _get_all_collection_names():
+        if name not in present:
+            out.append(f"{name}: missing from the store")
+            continue
+        col = client.get_collection(name)  # configuration only: no embedding function, nothing written
+        got = ((getattr(col, "configuration_json", None) or {}).get("hnsw") or {}).get("ef_search")
+        if got != want:
+            out.append(f"{name}: ef_search {got}, gateway.yaml says {want}")
+    return out
+
+
 def _exact_id_rules(col_name: str, primary: str) -> list[dict]:
     """The domain's exact-ID rules that apply to this collection."""
     rules = []

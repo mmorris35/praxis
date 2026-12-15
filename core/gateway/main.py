@@ -205,9 +205,25 @@ class CompletionRequest(BaseModel):
 
 # --- Endpoints ---
 
+_search_config = None
+
+
+def search_config() -> list[str]:
+    """rag.search_config_mismatches(), read once and logged by name; served on /api/health. Never written."""
+    global _search_config
+    if _search_config is None:
+        from gateway.rag import search_config_mismatches
+        _search_config = search_config_mismatches()
+        for line in _search_config:
+            security_log.warning(f"SEARCH_CONFIG_MISMATCH {line}")
+    return _search_config
+
+
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "name": get_domain()["name"], "version": "0.2.0"}
+    # status stays "ok" (monitors read it); a mismatch is named in its own field and in the log
+    return {"status": "ok", "name": get_domain()["name"], "version": "0.2.0",
+            "search_config_mismatches": search_config()}
 
 
 @app.post("/api/chat")

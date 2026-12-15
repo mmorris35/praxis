@@ -142,3 +142,24 @@ def open_collection(chroma_path: str, name: str):
     from core.gateway.rag import LocalEmbeddingFunction
     client = chromadb.PersistentClient(path=chroma_path)
     return client.get_or_create_collection(name=name, embedding_function=LocalEmbeddingFunction())
+
+
+def apply_search_config(chroma_path: str, names: list[str], ef_search: int) -> list[str]:
+    """Set HNSW ef_search on each named collection and read it back; a name not in the store is named, never
+    created. Returns one line per collection. Raises if a read-back differs (nothing is left half-claimed)."""
+    import chromadb
+    if not isinstance(ef_search, int) or isinstance(ef_search, bool) or ef_search < 1:
+        raise ValueError(f"rag.ef_search must be a whole number >= 1, got {ef_search!r}")
+    client = chromadb.PersistentClient(path=chroma_path)
+    present = {getattr(c, "name", c) for c in client.list_collections()}
+    lines, wrong = [], []
+    for name in dict.fromkeys(names):
+        if name not in present:
+            lines.append(f"{name}: not in the store (nothing set)")
+            continue
+        client.get_collection(name).modify(configuration={"hnsw": {"ef_search": ef_search}})
+        got = ((client.get_collection(name).configuration_json or {}).get("hnsw") or {}).get("ef_search")
+        (lines if got == ef_search else wrong).append(f"{name}: ef_search {got}")
+    if wrong:
+        raise ValueError(f"ef_search read back wrong on: {'; '.join(wrong)} (wanted {ef_search})")
+    return lines

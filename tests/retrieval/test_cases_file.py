@@ -2,6 +2,7 @@
 (The measurement itself needs a real index: run tests/retrieval/hit_at_k.py.)"""
 
 import hit_at_k
+import pytest
 
 KEYS = {"id", "source", "section", "file"}  # file: a docs answer, matched by document (XOS C2c)
 
@@ -80,3 +81,17 @@ def test_exact_search_matches_chroma_on_a_store_small_enough_to_be_exact(tmp_pat
     exact = hit_at_k.ExactCollection(col, Embed())
     want = col.query(query_texts=["banana bread"], n_results=8)["ids"]
     assert exact.query(query_texts=["banana bread"], n_results=8)["ids"] == want
+
+
+def test_exact_search_refuses_what_it_would_otherwise_drop_or_guess():
+    """N1/N2 (--exact key): an unknown keyword (a filter) is refused, never dropped; an unknown space is refused,
+    never guessed as l2."""
+    embed = lambda texts: [QUERY for _ in texts]  # noqa: E731
+    exact = hit_at_k.ExactCollection(_PagedCollection(VECTORS, "l2"), embed)
+    with pytest.raises(TypeError, match="where not supported"):
+        exact.query(query_texts=["q"], n_results=2, where={"source": "s"})
+    for space in (None, "dot"):
+        col = _PagedCollection(VECTORS, "l2")
+        col.configuration_json = {"hnsw": {"space": space}} if space else {}
+        with pytest.raises(ValueError, match="distance space .* unknown"):
+            hit_at_k.ExactCollection(col, embed)
