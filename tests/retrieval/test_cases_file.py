@@ -3,7 +3,7 @@
 
 import hit_at_k
 
-KEYS = {"id", "source", "section"}
+KEYS = {"id", "source", "section", "file"}  # file: a docs answer, matched by document (XOS C2c)
 
 
 def test_cases_file_is_well_formed():

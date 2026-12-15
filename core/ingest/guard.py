@@ -6,6 +6,7 @@ add_chunks() refuses the whole batch if any chunk lacks one, before anything is
 written. Every ingest script and the MCP ingest tool write through it.
 """
 
+from collections import Counter
 import subprocess
 from pathlib import Path
 
@@ -32,6 +33,10 @@ def replace_chunks(collection, value: str, ids: list, documents: list, metadatas
     never choose it: ingest_vertical passes the row's name. Every ingest path writes through here."""
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"refusing to write: no {field} to scope the replace to")
+    dupes = sorted(i for i, n in Counter(ids).items() if n > 1)
+    if dupes:
+        raise ValueError(f"refusing to write {field} {value!r}: chunk id(s) repeat within one write, so one chunk would "
+                         f"silently replace another, e.g. {dupes[0]!r}")
     wrong = [ids[i] for i, m in enumerate(metadatas) if (m or {}).get(field) != value]
     if wrong:
         raise ValueError(f"refusing to write {len(wrong)} chunk(s) for {field} {value!r} whose metadata names a "

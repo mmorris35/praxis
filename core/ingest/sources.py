@@ -68,7 +68,29 @@ class OscalSource:
         return oscal_chunks(ROOT / row["file"], row["name"], row["url"], (row.get("ids") or "").strip())
 
 
-BUILTINS = {"pdf": PdfSource(), "oscal": OscalSource()}
+class DocsSource:
+    """A git repository's docs at one pinned commit (core/ingest/docs.py): one chunk per header section. Columns:
+    url (the repo), commit (40-hex), paths (comma-separated dirs), ext (default .md), chunk_max (default 2000).
+    The clone comes from `praxis ingest fetch`; ingest itself never fetches."""
+    api = API
+    name = "docs"
+
+    def check(self, row: dict) -> None:
+        from core.ingest import docs
+        try:
+            docs.check(row)
+        except docs.DocsError as e:
+            raise SourceError(str(e)) from None
+
+    def chunks(self, row: dict, ctx: dict):
+        from core.ingest import docs
+        try:
+            return docs.docs_chunks(row, docs.check(row))
+        except docs.DocsError as e:
+            raise SourceError(str(e)) from None
+
+
+BUILTINS = {"pdf": PdfSource(), "oscal": OscalSource(), "docs": DocsSource()}
 
 
 def _allowed(extra: tuple = ()) -> set:
@@ -127,6 +149,14 @@ def _refuse_duplicates(tagged: list[tuple[Path, dict]]) -> None:
                 raise SourceError(f"duplicate source {label} {r.get(key).strip()!r}: row {r0['name']!r} in {f0} and "
                                   f"row {r['name']!r} in {f}: refused, so one row never replaces another's chunks")
             seen[value] = (f, r)
+
+
+def fetch_rows(vertical: str, extra: list = (), skip: tuple = ()) -> list[dict]:
+    """The vertical's `docs` rows (sources.tsv + overlays), duplicates refused, for `praxis ingest fetch`."""
+    vdir = ROOT / "verticals" / vertical
+    tagged = [(f, r) for f in [vdir / "sources.tsv"] + [Path(p) for p in extra] for r in read_rows(f)]
+    _refuse_duplicates(tagged)
+    return [r for _, r in tagged if r["type"] == "docs" and r["name"] not in skip]
 
 
 def plan(vertical: str, extra: list = (), allow_plugins: tuple = (), skip: tuple = (),

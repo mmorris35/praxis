@@ -28,7 +28,7 @@ export CMMC_EXPERT_KEY="a-long-random-key"  # enables /api/correct (refinements 
 
 # Ingest data: every row of verticals/cmmc/sources.tsv, through one writer. cmmc requires a source overlay
 # (--extra <overlay.tsv>); --public-only builds the public rows alone, and says so
-(cd ../.. && python praxis_cli.py ingest vertical cmmc --public-only)
+(cd ../.. && python praxis_cli.py ingest fetch cmmc && python praxis_cli.py ingest vertical cmmc --public-only)
 
 # Run
 uvicorn core.gateway.main:app --port 8081

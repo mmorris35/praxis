@@ -230,8 +230,22 @@ def test_c2_cmmc_requires_its_overlay(tmp_path):
         sources.plan("cmmc", extra=[empty])
     with pytest.raises(sources.SourceError, match="--public-only and --extra together"):
         sources.plan("cmmc", extra=[empty], public_only=True)
-    assert [r["name"] for r, _ in sources.plan("cmmc", public_only=True)] == [
+    docs_rows = tuple(r["name"] for r in sources.fetch_rows("cmmc"))
+    assert [r["name"] for r, _ in sources.plan("cmmc", public_only=True, skip=docs_rows)] == [
         "800-53", "800-171 Rev 3", "CSF-2.0", "FedRAMP-HIGH"]
+
+
+def test_c2c_cmmc_docs_rows_are_pinned_and_licensed():
+    """Every cmmc docs row names an https GitHub repo, a full commit sha, paths and a licence; no row reads
+    a repository whose source is gone (azure-monitor-docs, dataexplorer-docs, office-docs-powershell)."""
+    import re
+    rows = sources.fetch_rows("cmmc")
+    assert len(rows) == 9
+    for r in rows:
+        assert re.match(r"^https://github\.com/[\w.-]+/[\w.-]+$", r["url"]), r["name"]
+        assert re.match(r"^[0-9a-f]{40}$", r["commit"]) and r["paths"] and r["licence"], r["name"]
+        assert not re.search(r"azure-monitor-docs|dataexplorer-docs|office-docs-powershell", r["url"]), r["name"]
+    assert [r["name"] for r in rows if r["licence"].startswith("unconfirmed")] == ["msgraph-powershell"]
 
 
 def test_c2_jmo_plan_names_its_refusals():

@@ -40,11 +40,33 @@ question about `3.1.1` pins only Rev 2 text by exact ID, and a question about
 `03.01.01` pins the Rev 3 control.
 
 ### Vendor documentation
-Fetched from public repositories by the scripts in `ingest/` (Microsoft Graph
-API and PowerShell SDK, Azure Monitor/Sentinel/KQL, Azure CLI, Azure Policy,
-Exchange PowerShell, SharePoint PnP, Microsoft365DSC, CISA ScubaGear). Every
-chunk records `source_url`: the file in its repository at the commit that was
-ingested.
+`docs` rows in `verticals/cmmc/sources.tsv`, each one public repository pinned to
+a full commit (Microsoft Graph API v1.0, beta and concepts, the Graph PowerShell
+SDK, Azure CLI, Azure Policy, SharePoint PnP, Microsoft365DSC, CISA ScubaGear).
+`praxis ingest fetch cmmc` clones them (sparse, no submodules, no LFS, no
+symlinks written) into `PRAXIS_DOCS_CACHE`; `praxis ingest vertical cmmc` then
+checks each clone (commit, origin, every listed path) and reads only regular
+files inside it. Every chunk records `source_url`: the file in its repository
+at the pinned commit. The Graph PowerShell SDK's licence reads "All right
+reserved", so its row is `unconfirmed` and is skipped unless you pass
+`--allow-unconfirmed`.
+
+Retired in XOS C2c (one `docs` source type replaced them):
+- `fetch_azure_docs.py`, `ingest_azure_aux.py`, `ingest_azure_monitor.py`,
+  `ingest_remaining.py`, `ingest_msgraph_full.py`, `ingest_msgraph.py`. Four of them
+  wrote `azure-monitor-sentinel`, each deleting the whole collection first.
+  `ingest_msgraph.py` wrote `msgraph-docs` (ids `msgraph_<slug>_<n>`), a subset
+  of `msgraph-api-full`; no live store held it.
+- `extract_and_load.py`: it deleted and rebuilt ALL of `cmmc-guidelines` from
+  eight NIST PDFs in `data/pdfs` (not in the repo), ids `<short>_<NNNN>`
+  (e.g. `800-171r2_0001`). The live store's `cmmc-guidelines` (snapshot
+  2026-12-14) holds none of those ids: only the OSCAL rows. Rev 2 and 171A go
+  through `praxis ingest pdf` (above).
+- No public source remains for two collections an older store may hold:
+  `azure-monitor-sentinel` (MicrosoftDocs/azure-monitor-docs and
+  dataexplorer-docs) and `exchange-powershell` (MicrosoftDocs/office-docs-powershell).
+  All three repositories return 404 (read 2026-12-15), so they have no rows and
+  can't be rebuilt or cited.
 
 The synthetic CMMC objective "assessor guidance", the hand-extracted Graph
 endpoint list, the hand-built CMMC catalog and the 800-171-to-800-53 mapping
@@ -77,8 +99,9 @@ pip install -r requirements.txt
 export ANTHROPIC_API_KEY="your-key"
 export CMMC_EXPERT_KEY="a-long-random-key"   # enables refinements for review
 
-# Ingest the OSCAL catalogs: the rows of verticals/cmmc/sources.tsv (type oscal), from the repo root.
+# Ingest every row of verticals/cmmc/sources.tsv (OSCAL catalogs and pinned docs repositories), from the repo root.
 # cmmc requires its source overlay (--extra <overlay.tsv>); --public-only builds the public rows alone, and says so.
+praxis ingest fetch cmmc          # clones the docs rows at their pinned commits (network; nothing is ingested)
 praxis ingest vertical cmmc --public-only
 # NIST SP 800-171 Rev 2 and 800-171A from NIST's PDFs, into nist-800-171r2 (see above)
 
