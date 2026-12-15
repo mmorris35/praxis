@@ -100,7 +100,7 @@ def test_c2c_edited_file_after_fetch_refused(upstream, cache):
     assert not any("INJECTED" in t for t in texts)
 
 
-@pytest.mark.parametrize("name", ["..", ".", "", ".hidden", "a/b", "../escape", "a\\b"])
+@pytest.mark.parametrize("name", ["..", ".", "", ".hidden", "a/b", "../escape", "a\\b", "d\n"])
 def test_c2c_row_name_that_could_leave_or_share_the_cache_refused(upstream, cache, name):
     """W1b (Bilby): a docs row's name is its clone folder, used as is; anything that could leave the cache or be
     rewritten into another row's folder is refused before git runs."""
@@ -145,9 +145,13 @@ def test_c2c_other_origin_refused(upstream, cache, tmp_path):
 @pytest.mark.parametrize("bad, err", [({"commit": "main"}, "full 40-hex sha"), ({"paths": ""}, "needs `paths`"),
                                       ({"paths": "../up"}, "needs `paths`"), ({"chunk_max": "big"}, "whole number")])
 def test_c2c_row_values_refused(upstream, cache, bad, err):
+    """One validation for fetch and check (N2): a bad row is refused by both, and fetch runs no git for it."""
     up, first, _ = upstream
     with pytest.raises(docs.DocsError, match=err):
         docs.check({**row(up, first), **bad})
+    with pytest.raises(docs.DocsError, match=err):
+        docs.fetch({**row(up, first), **bad})
+    assert not (cache / "d").exists()
 
 
 def test_c2c_no_clone_refused_by_name_through_plan(upstream, cache, tmp_path, monkeypatch):

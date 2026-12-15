@@ -29,3 +29,54 @@ def test_hit_needs_every_entry():
     assert hit_at_k.is_hit(chunks, both)
     assert not hit_at_k.is_hit(chunks, missing)
     assert not hit_at_k.is_hit(chunks, [{"any": [{"source": "other", "section": "1"}]}])
+
+
+class _PagedCollection:
+    """A fake Chroma collection: get() pages 2 rows at a time whatever the limit, like a store bigger than a page."""
+
+    def __init__(self, vectors, space):
+        self.rows = [(f"c{i}", f"doc {i}", {"source": "s", "n": i}, v) for i, v in enumerate(vectors)]
+        self.configuration_json = {"hnsw": {"space": space}}
+        self.metadata = {}
+
+    def get(self, include=None, limit=None, offset=0):
+        page = self.rows[offset:offset + 2]
+        return {"ids": [r[0] for r in page], "documents": [r[1] for r in page],
+                "metadatas": [r[2] for r in page], "embeddings": [r[3] for r in page]}
+
+
+# c0 is nearest by L2, c2 by angle (cosine): the two spaces disagree on purpose
+VECTORS = [[0.9, 0.5], [0.0, 3.0], [5.0, 0.1], [-1.0, 0.0], [0.2, 2.0]]
+QUERY = [1.0, 0.0]
+
+
+def test_exact_search_ranks_every_vector_by_true_distance_in_its_space():
+    embed = lambda texts: [QUERY for _ in texts]  # noqa: E731
+    l2 = hit_at_k.ExactCollection(_PagedCollection(VECTORS, "l2"), embed)
+    assert len(l2.ids) == 5  # every page read, not just the first
+    got = l2.query(query_texts=["q"], n_results=5)
+    assert got["ids"] == [["c0", "c3", "c4", "c1", "c2"]] and got["distances"][0] == sorted(got["distances"][0])
+    cos = hit_at_k.ExactCollection(_PagedCollection(VECTORS, "cosine"), embed)
+    assert cos.query(query_texts=["q"], n_results=2)["ids"] == [["c2", "c0"]]
+
+
+def test_exact_search_matches_chroma_on_a_store_small_enough_to_be_exact(tmp_path):
+    import chromadb
+    import numpy as np
+
+    class Embed:
+        def __call__(self, input):
+            return [np.array([len(t), t.count("a"), t.count("e")], dtype=np.float32) for t in input]
+
+        def embed_query(self, input):
+            return self(input)
+
+        def name(self):
+            return "test-embed"
+
+    texts = ["alpha", "beta", "gamma delta", "epsilon", "a", "eee", "banana", "kale"]
+    col = chromadb.PersistentClient(path=str(tmp_path)).create_collection("tiny", embedding_function=Embed())
+    col.add(ids=[f"i{n}" for n in range(len(texts))], documents=texts, metadatas=[{"n": n} for n in range(len(texts))])
+    exact = hit_at_k.ExactCollection(col, Embed())
+    want = col.query(query_texts=["banana bread"], n_results=8)["ids"]
+    assert exact.query(query_texts=["banana bread"], n_results=8)["ids"] == want
