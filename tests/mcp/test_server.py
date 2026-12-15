@@ -110,26 +110,65 @@ class TestTransports:
     """D4: index writes are stdio-only; HTTP exposes knowledge_search only and
     binds loopback by default."""
 
-    def test_http_exposes_knowledge_search_only(self):
-        from core.mcp.server import search_server
-        assert set(search_server.tools) == {"knowledge_search"}
+    def test_http_exposes_knowledge_search_only_behind_the_token(self):
+        from core.mcp.server import make_search_server
+        server = make_search_server("  s3cret\n")
+        assert set(server.tools) == {"knowledge_search"}
+        assert server.auth.tokens == {"s3cret": {"client_id": "praxis-search", "scopes": ["search"]}}
+        assert server.auth.required_scopes == ["search"]
+        for empty in ("", "   ", None):
+            with pytest.raises(ValueError, match="needs a token"):
+                make_search_server(empty)
 
     def test_stdio_has_the_write_tools(self):
         from core.mcp.server import mcp
         assert {"knowledge_search", "ingest_documents", "delete_collection"} <= set(mcp.tools)
 
-    def test_http_binds_loopback_by_default(self, monkeypatch):
+    def test_http_binds_loopback_by_default_with_the_token(self, monkeypatch, tmp_path):
         from click.testing import CliRunner
         import core.mcp.cli as cli
-        from core.mcp.server import mcp, search_server
+        import core.mcp.server as server
+        from core.mcp.server import mcp
 
+        built = []
+        real = server.make_search_server
+        monkeypatch.setattr(server, "make_search_server", lambda token: built.append(real(token)) or built[-1])
         monkeypatch.setattr(cli, "_check_domain", lambda: None)
-        search_server.runs.clear()
+        token = tmp_path / "token"
+        token.write_text("s3cret\n")
+        token.chmod(0o600)
         mcp.runs.clear()
-        result = CliRunner().invoke(cli.mcp, ["http"])
+        result = CliRunner().invoke(cli.mcp, ["http", "--token-file", str(token)])
         assert result.exit_code == 0, result.output
-        assert search_server.runs == [{"transport": "streamable-http", "host": "127.0.0.1", "port": 8790}]
-        assert mcp.runs == []
+        assert built[0].runs == [{"transport": "streamable-http", "host": "127.0.0.1", "port": 8790}]
+        assert "s3cret" in built[0].auth.tokens and mcp.runs == []
+
+    @pytest.mark.parametrize("case, err", [("none", "needs --token-file"), ("missing", "does not exist"),
+                                           ("open", "readable by group or others"), ("empty", "is empty"),
+                                           ("link", "not a regular file"), ("dir", "not a regular file")])
+    def test_http_refuses_to_start_without_a_good_token_file(self, monkeypatch, tmp_path, case, err):
+        from click.testing import CliRunner
+        import core.mcp.cli as cli
+        import core.mcp.server as server
+
+        started = []
+        monkeypatch.setattr(server, "make_search_server", lambda token: started.append(token))
+        monkeypatch.setattr(cli, "_check_domain", lambda: None)
+        monkeypatch.delenv("PRAXIS_MCP_TOKEN_FILE", raising=False)
+        good = tmp_path / "good"
+        good.write_text("s3cret")
+        good.chmod(0o600)
+        path = {"none": None, "missing": tmp_path / "nope", "open": tmp_path / "open", "empty": tmp_path / "empty",
+                "link": tmp_path / "link", "dir": tmp_path}[case]
+        if case == "open":
+            path.write_text("s3cret"); path.chmod(0o644)
+        if case == "empty":
+            path.write_text("  \n"); path.chmod(0o600)
+        if case == "link":
+            path.symlink_to(good)
+        args = ["http"] + ([] if path is None else ["--token-file", str(path)])
+        result = CliRunner().invoke(cli.mcp, args)
+        assert result.exit_code != 0 and err in result.output and started == []
 
     def test_descriptions_make_no_authority_claim(self):
         from core.mcp import server

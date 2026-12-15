@@ -1,7 +1,8 @@
 """MCP server exposing Praxis retrieval as tools for coding agents.
 
 Two servers share the tool code:
-- `search_server` (HTTP, shared instances): knowledge_search only.
+- the HTTP search server (`make_search_server(token)`, shared instances): knowledge_search only, and only with
+  the bearer token (FastMCP's StaticTokenVerifier); there is no HTTP server without one.
 - `mcp` (stdio, the local user's own editor): knowledge_search, list_domains,
   ingest_documents and delete_collection. Index writes are never reachable
   over HTTP.
@@ -14,8 +15,8 @@ INSTRUCTIONS = (
     "their recorded source; check the source."
 )
 
-search_server = FastMCP("Praxis", instructions=INSTRUCTIONS)
 mcp = FastMCP("Praxis", instructions=INSTRUCTIONS)
+TOKEN_SCOPE = "search"
 
 
 def knowledge_search(query: str, top_k: int = None) -> dict:
@@ -278,7 +279,19 @@ def delete_collection(collection: str) -> dict:
     return {"deleted": collection, "message": f"Collection '{collection}' deleted and unregistered."}
 
 
-# HTTP: search only. stdio: everything, including index writes.
-search_server.tool(knowledge_search)
+def make_search_server(token: str):
+    """The HTTP server: knowledge_search only, every request needing `Authorization: Bearer <token>`.
+    Loopback is not a boundary (every local user reaches 127.0.0.1) and a store can hold private rows."""
+    if not isinstance(token, str) or not token.strip():
+        raise ValueError("the HTTP search server needs a token: refused")
+    from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
+    verifier = StaticTokenVerifier(tokens={token.strip(): {"client_id": "praxis-search", "scopes": [TOKEN_SCOPE]}},
+                                   required_scopes=[TOKEN_SCOPE])
+    server = FastMCP("Praxis", instructions=INSTRUCTIONS, auth=verifier)
+    server.tool(knowledge_search)
+    return server
+
+
+# HTTP: search only, behind a token (make_search_server). stdio: everything, including index writes.
 for _tool in (knowledge_search, list_domains, ingest_documents, delete_collection):
     mcp.tool(_tool)
