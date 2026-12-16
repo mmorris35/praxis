@@ -778,6 +778,38 @@ MUTANTS = [
         "twins": ["test_every_route_that_answers_is_behind_the_key_dependency",
                   "test_p5a_key_set_both_endpoints_refuse_before_anything_runs"],
     },
+    {
+        "id": "L1",
+        "what": "M5 Rule L: the injection line logs the request text again ([:100])",
+        "file": "core/gateway/main.py",
+        "old": "input={privacy.logged_text(req.message, LOG_REQUEST_TEXT, 100)}",
+        "new": "input={req.message[:100]}",
+        "twins": ["test_m5_rule_l_no_request_text_in_any_log"],
+    },
+    {
+        "id": "L2",
+        "what": "M5 Rule L: /api/correct is served although review.enabled is false",
+        "file": "core/gateway/main.py",
+        "old": "    if not REVIEW_ENABLED:\n        return PlainTextResponse(\"\", status_code=404)\n",
+        "new": "",
+        "twins": ["test_m5_rule_l_correct_is_off_and_writes_nothing"],
+    },
+    {
+        "id": "K9",
+        "what": "M5 Rule K: a local_only vertical may run without a key file",
+        "file": "core/gateway/access.py",
+        "old": "    if privacy.local_only(cfg) and not raw:\n",
+        "new": "    if False:\n",
+        "twins": ["test_m5_rule_k_local_only_needs_a_key_file"],
+    },
+    {
+        "id": "LO1",
+        "what": "M5 local_only: a cloud provider is allowed",
+        "file": "core/gateway/privacy.py",
+        "old": '    if llm.get("provider") != "openai_compat":\n',
+        "new": '    if llm.get("provider") not in ("openai_compat", "anthropic"):\n',
+        "twins": ["test_m5_local_only_model_stays_on_this_machine"],
+    },
 ]
 
 IGNORE = shutil.ignore_patterns(".git", ".venv", "venv", "__pycache__", ".pytest_cache", "logs")
