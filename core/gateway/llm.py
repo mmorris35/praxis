@@ -5,6 +5,7 @@ import requests
 import yaml
 from pathlib import Path
 
+from . import privacy
 from .domain import gateway_config_path, instruction
 
 _config = None
@@ -96,6 +97,7 @@ def _make_client(provider: str, cfg: dict):
 async def complete(user: str, system: str = None, max_tokens: int = None) -> str:
     """One request to the configured provider (llm.provider); returns the reply text.
     Every model call in Praxis -- answers and wiki pages -- goes through here."""
+    privacy.check_local_only(_load_config())  # a local-only vertical's text never leaves this machine
     cfg = _load_config()["llm"]
     provider = check_config(cfg)
     client = _make_client(provider, cfg)

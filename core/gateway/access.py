@@ -6,12 +6,14 @@ server.api_key_file  optional. When set, /api/chat and /v1/chat/completions answ
                      links), owned by this user, mode 0600 or tighter, not empty, and named by an absolute path
                      (or ~), never inside the repo's relative paths. Anything else: the gateway refuses to start.
 server.front_end     "hearth" marks a Hearth-only vertical: it must set api_key_file, so a copy of it can never
-                     run open.
+                     run open. A local_only vertical (privacy.py) must set it too (Rule K).
 on_praxis_outage     continue | refuse (optional): served to callers so the Hearth hook can check its own copy."""
 import hmac
 import os
 import stat
 from pathlib import Path
+
+from . import privacy
 
 OUTAGE_VALUES = ("continue", "refuse")
 
@@ -26,6 +28,9 @@ def load_chat_key(cfg: dict) -> str | None:
     if server.get("front_end") == "hearth" and not raw:
         raise AccessError("server.front_end is hearth but server.api_key_file is not set: a Hearth-only vertical "
                           "never runs open; refused")
+    if privacy.local_only(cfg) and not raw:
+        raise AccessError("local_only is set but server.api_key_file is not set: a local-only vertical never runs "
+                          "open; refused")
     if not raw:
         return None
     path = Path(str(raw)).expanduser()

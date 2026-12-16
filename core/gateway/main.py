@@ -128,6 +128,11 @@ from gateway import access
 from gateway.llm import _load_config as _gateway_config
 CHAT_KEY = access.load_chat_key(_gateway_config())
 ON_PRAXIS_OUTAGE = access.outage_policy(_gateway_config())
+# 4c. What the vertical keeps private (privacy.py, Rule L and local_only), also data read once at startup.
+from gateway import privacy
+privacy.check_local_only(_gateway_config())
+LOG_REQUEST_TEXT = privacy.log_request_text(_gateway_config())
+REVIEW_ENABLED = privacy.review_enabled(_gateway_config())
 
 
 def require_chat_key(request: Request):
@@ -265,7 +270,7 @@ async def api_chat(req: ChatRequest, request: Request):
 
     # Injection check
     if _check_injection(req.message):
-        security_log.warning(f"INJECTION_BLOCKED ip={client_ip} input={req.message[:100]}")
+        security_log.warning(f"INJECTION_BLOCKED ip={client_ip} input={privacy.logged_text(req.message, LOG_REQUEST_TEXT, 100)}")
         return JSONResponse(status_code=400, content={
             "error": get_domain()["refusal_message"] or "Please rephrase your question."
         })
@@ -302,7 +307,10 @@ async def api_chat(req: ChatRequest, request: Request):
 @app.post("/api/correct")
 async def api_refine(req: RefinementRequest, request: Request):
     """Record a user-submitted refinement in the local review file for a person
-    to review. It is never sent anywhere and never reaches a prompt or the index."""
+    to review. It is never sent anywhere and never reaches a prompt or the index. Off (review.enabled false): 404,
+    before anything is read or written."""
+    if not REVIEW_ENABLED:
+        return PlainTextResponse("", status_code=404)
     client_ip = request.client.host if request.client else "unknown"
 
     if not EXPERT_KEY:
@@ -330,7 +338,7 @@ async def api_refine(req: RefinementRequest, request: Request):
 
     try:
         record_id = review.record(review_path(), get_domain()["name"], req.question, req.refinement)
-        security_log.info(f"REFINEMENT_RECORDED ip={client_ip} id={record_id} question={req.question[:80]}")
+        security_log.info(f"REFINEMENT_RECORDED ip={client_ip} id={record_id} question={privacy.logged_text(req.question, LOG_REQUEST_TEXT, 80)}")
         return {"status": "recorded", "id": record_id}
     except Exception:
         traceback.print_exc()

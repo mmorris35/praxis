@@ -132,7 +132,7 @@ def test_p5a_hearth_only_vertical_never_runs_open(configure, monkeypatch, tmp_pa
 
 
 def test_p5a_every_hearth_only_vertical_commits_a_key_file(tmp_path):
-    """Planner and med (P4, P8) will declare server.front_end: hearth; this binds them when they land. Positive
+    """The planner (P4) will declare server.front_end: hearth; this binds it when it lands (med is local_only, M5). Positive
     control: a fixture vertical without the key is caught."""
     def offenders(root):
         out = []

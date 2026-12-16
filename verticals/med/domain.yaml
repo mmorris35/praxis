@@ -1,0 +1,6 @@
+# med domain profile. Data only: no prompt text (every domain sends core/config/instruction.txt).
+name: "med library"
+refusal_message: "Please rephrase your question."
+expert_key_env: "MED_EXPERT_KEY"   # unused: review.enabled is false, so /api/correct is never served
+exact_id: []
+no_citation_message: "Not in the library."

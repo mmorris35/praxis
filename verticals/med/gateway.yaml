@@ -1,0 +1,32 @@
+# med: a private medical reference library, served on one machine to its owner only. Generic config only: no
+# corpus, no questions, no secrets. The eval questions and the deny terms live in the deployment's private overlay.
+# Served by core with PRAXIS_VERTICAL=med. The source types (statpearls, dailymed) are the med-praxis plugin's.
+domain: med
+
+# Private (core/gateway/privacy.py): no request text in any log (Rule L); no review file (/api/correct is 404,
+# Rule L); the model only on this machine (local_only), which also requires server.api_key_file (Rule K).
+log_request_text: false
+local_only: true
+review:
+  enabled: false
+
+# A caller (the med-praxis Ask page) shows "The library is unavailable." when the gateway is down.
+on_praxis_outage: refuse
+
+rag:
+  collection: med-statpearls
+  extra_collections: [med-dailymed]
+  top_k: 12
+  chroma_path: ./data/chroma-med   # its own store: these collections are never in a shared one
+
+llm:
+  provider: openai_compat
+  base_url: http://127.0.0.1:8080/v1   # mlx_lm.server on this machine
+  model: mlx-community/Meta-Llama-3.1-8B-Instruct-4bit   # the 8B build model; the eval picks the larger one
+  temperature: 0.1
+  max_tokens: 2000
+
+server:
+  host: 127.0.0.1
+  port: 8085
+  api_key_file: ~/.config/praxis-med/chat.key   # mode 0600, owned by the gateway's user

@@ -1,0 +1,3 @@
+name	url	licence	type	file	collection	notes
+statpearls	https://ftp.ncbi.nlm.nih.gov/pub/litarch/3d/12/statpearls_NBK430685.tar.gz	CC BY-NC-ND 4.0: personal, non-commercial; verbatim with attribution	statpearls	~/med-library/statpearls_NBK430685.tar.gz	med-statpearls	StatPearls (NCBI Bookshelf NBK430685) from the NLM LitArch open-access service; cites the Bookshelf chapter URL
+dailymed	https://dailymed-data.nlm.nih.gov/public-release-files/dm_spl_release_human_rx_part1.zip	manufacturer labels via NLM; each label's own rights statement kept per chunk; private use only	dailymed	~/med-library/dailymed	med-dailymed	DailyMed human Rx SPL bulk release, parts 1 to 6 in the file directory; cites each label's setid page

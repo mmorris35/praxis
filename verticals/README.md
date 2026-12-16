@@ -19,7 +19,14 @@ Who may ask, and what callers do when Praxis is down (`core/gateway/access.py`, 
   0600, not empty. When set, `/api/chat` and `/v1/chat/completions` answer only callers sending
   `Authorization: Bearer <key>` (401 before retrieval or the model runs). Both endpoints use the same check and the
   same citation check. A bad file stops the gateway at startup, by name. Unset: as before (the web UI works open).
-- `server.front_end: hearth` marks a Hearth-only vertical (the planner, med): it must set `api_key_file`, so a copy
+- `server.front_end: hearth` marks a Hearth-only vertical (the planner): it must set `api_key_file`, so a copy
   of it never runs open.
 - `on_praxis_outage: continue | refuse` (optional): served in every `/api/chat` reply and on `/api/health`, so the
   Hearth hook can check the copy it must hold for when Praxis is down.
+
+What a vertical keeps private (`core/gateway/privacy.py`, read once at startup; a non-boolean is refused by name):
+- `log_request_text: false`: no log line carries request text; the injection and refinement lines log its length.
+- `review.enabled: false`: `/api/correct` answers 404 before anything is read or written.
+- `local_only: true`: `llm.provider` must be `openai_compat` and `llm.base_url` (and `llm.tokenize_url`, if set) an
+  http(s) URL on a loopback IP address (a host name is refused); checked at startup and on every model call. It
+  also requires `server.api_key_file`. `verticals/med` sets all three.
