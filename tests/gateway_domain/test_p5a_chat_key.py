@@ -246,3 +246,54 @@ def test_every_route_that_answers_is_behind_the_key_dependency(configure, monkey
         assert offenders([("/new", "async def h(req):\n    chunks = retrieve(req.q)\n", False)]) == ["/new"]
     finally:
         sys.modules.pop("gateway.main", None)
+
+
+ANSWERING = {"retrieve", "answer", "build_context"}
+# The one other entry that retrieves: the MCP server's knowledge_search tool, behind its own bearer-token verifier
+# (StaticTokenVerifier, the P5a MCP token). Any other caller anywhere in core/ fails the check below.
+OTHER_ENTRIES = {("core/mcp/server.py", "knowledge_search")}
+
+
+def answering_call_sites(root):
+    """Every call to retrieve/answer/build_context in core/, as (file, enclosing function, routed): routed means
+    the enclosing function is decorated @answer_router.<method>. Calls by name or attribute both count."""
+    import ast
+    out = []
+    for py in sorted((root / "core").rglob("*.py")):
+        tree = ast.parse(py.read_text(encoding="utf-8"))
+        rel = py.relative_to(root).as_posix()
+
+        def walk(node, fn, routed):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                fn = node.name
+                routed = any(isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute)
+                             and isinstance(d.func.value, ast.Name) and d.func.value.id == "answer_router"
+                             for d in node.decorator_list)
+            if isinstance(node, ast.Call):
+                f = node.func
+                name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
+                if name in ANSWERING:
+                    out.append((rel, fn, routed))
+            for child in ast.iter_child_nodes(node):
+                walk(child, fn, routed)
+        walk(tree, None, False)
+    return out
+
+
+def test_retrieval_and_the_model_are_called_only_from_the_answer_router(tmp_path):
+    """Skippy (XOS continue, 12-15): a source check over all of core/, so a helper or a new module that reaches
+    retrieval or the model outside answer_router (and so outside the key check) fails, not only a route handler.
+    Positive controls: an @app route and a plain helper that call retrieve are both caught."""
+    def offenders(root):
+        return sorted({(f, fn) for f, fn, routed in answering_call_sites(root)
+                       if not routed and (f, fn) not in OTHER_ENTRIES})
+    sites = answering_call_sites(ROOT)
+    assert offenders(ROOT) == []
+    assert {fn for f, fn, routed in sites if routed} == {"api_chat", "openai_compat"}
+    bad = tmp_path / "core" / "gateway"
+    bad.mkdir(parents=True)
+    (bad / "extra.py").write_text(
+        "@app.post('/x')\nasync def leak(q):\n    return retrieve(q)\n\n"
+        "def helper(q):\n    return rag.retrieve(q)\n\n"
+        "@answer_router.post('/ok')\nasync def fine(q):\n    return await answer(q, '', 0)\n")
+    assert offenders(tmp_path) == [("core/gateway/extra.py", "helper"), ("core/gateway/extra.py", "leak")]

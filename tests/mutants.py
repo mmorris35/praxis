@@ -754,6 +754,14 @@ MUTANTS = [
                   "test_p5a_key_set_both_endpoints_refuse_before_anything_runs"],
     },
     {
+        "id": "H4",
+        "what": "a helper outside answer_router reaches retrieval (a call path around the key check)",
+        "file": "core/gateway/main.py",
+        "old": "def review_path() -> Path:\n",
+        "new": "def _peek(q):\n    return retrieve(q)\n\n\ndef review_path() -> Path:\n",
+        "twins": ["test_retrieval_and_the_model_are_called_only_from_the_answer_router"],
+    },
+    {
         "id": "H1",
         "what": "the gateway's search-config check waits for the first health poll instead of running at startup",
         "file": "core/gateway/main.py",
