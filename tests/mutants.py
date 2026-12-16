@@ -692,8 +692,8 @@ MUTANTS = [
         "id": "K2",
         "what": "P5a: /v1/chat/completions skips the key check (a second, unkeyed way in)",
         "file": "core/gateway/main.py",
-        "old": '    if (refused := _refuse_unkeyed(request, "/v1/chat/completions")) is not None:\n        return refused\n',
-        "new": "",
+        "old": '@answer_router.post("/v1/chat/completions")\n',
+        "new": '@app.post("/v1/chat/completions")\n',
         "twins": ["test_p5a_key_set_both_endpoints_refuse_before_anything_runs"],
     },
     {
@@ -745,6 +745,23 @@ MUTANTS = [
         "twins": ["test_p5a_sources_carry_the_chunk_numbers_the_answer_cites"],
     },
     {
+        "id": "H3",
+        "what": "the answer router loses its key dependency (each handler on it runs open)",
+        "file": "core/gateway/main.py",
+        "old": "answer_router = APIRouter(dependencies=[Depends(require_chat_key)])\n",
+        "new": "answer_router = APIRouter()\n",
+        "twins": ["test_every_route_that_answers_is_behind_the_key_dependency",
+                  "test_p5a_key_set_both_endpoints_refuse_before_anything_runs"],
+    },
+    {
+        "id": "H4",
+        "what": "a helper outside answer_router reaches retrieval (a call path around the key check)",
+        "file": "core/gateway/main.py",
+        "old": "def review_path() -> Path:\n",
+        "new": "def _peek(q):\n    return retrieve(q)\n\n\ndef review_path() -> Path:\n",
+        "twins": ["test_retrieval_and_the_model_are_called_only_from_the_answer_router"],
+    },
+    {
         "id": "H1",
         "what": "the gateway's search-config check waits for the first health poll instead of running at startup",
         "file": "core/gateway/main.py",
@@ -756,9 +773,10 @@ MUTANTS = [
         "id": "H2",
         "what": "a route that answers (retrieval or the model) runs without the key check",
         "file": "core/gateway/main.py",
-        "old": '    if (refused := _refuse_unkeyed(request, "/api/chat")) is not None:\n        return refused\n',
-        "new": "",
-        "twins": ["test_every_route_that_answers_checks_the_key_first"],
+        "old": '@answer_router.post("/api/chat")\n',
+        "new": '@app.post("/api/chat")\n',
+        "twins": ["test_every_route_that_answers_is_behind_the_key_dependency",
+                  "test_p5a_key_set_both_endpoints_refuse_before_anything_runs"],
     },
 ]
 

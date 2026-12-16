@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request, Depends
+from fastapi import APIRouter, FastAPI, HTTPException, Request, Depends
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse, FileResponse, PlainTextResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -130,12 +130,17 @@ CHAT_KEY = access.load_chat_key(_gateway_config())
 ON_PRAXIS_OUTAGE = access.outage_policy(_gateway_config())
 
 
-def _refuse_unkeyed(request: Request, path: str):
-    """A 401 before anything else runs when the vertical sets a key and the caller didn't send it; else None."""
+def require_chat_key(request: Request):
+    """The key check, as a dependency of answer_router: when the vertical sets a key, a caller without it gets
+    401 before the handler (rate limit, retrieval, the model) runs. Structural: no route on the router can skip
+    it, whatever its handler calls (Bilby, hardening key 46f7f9b0)."""
     if CHAT_KEY and not access.bearer_ok(request.headers.get("authorization"), CHAT_KEY):
-        security_log.warning(f"UNKEYED path={path} ip={request.client.host if request.client else 'unknown'}")
-        return JSONResponse(status_code=401, content={"error": "unauthorized"})
-    return None
+        security_log.warning(f"UNKEYED path={request.url.path} ip={request.client.host if request.client else 'unknown'}")
+        raise HTTPException(status_code=401, detail="unauthorized")
+
+
+# Every route that answers (retrieval or the model) is on this router; a new answering route is mounted here.
+answer_router = APIRouter(dependencies=[Depends(require_chat_key)])
 
 
 def review_path() -> Path:
@@ -249,10 +254,8 @@ async def health():
             "search_config_mismatches": search_config(), "on_praxis_outage": ON_PRAXIS_OUTAGE}
 
 
-@app.post("/api/chat")
+@answer_router.post("/api/chat")
 async def api_chat(req: ChatRequest, request: Request):
-    if (refused := _refuse_unkeyed(request, "/api/chat")) is not None:
-        return refused
     client_ip = request.client.host if request.client else "unknown"
 
     # Rate limit
@@ -334,10 +337,8 @@ async def api_refine(req: RefinementRequest, request: Request):
         return JSONResponse(status_code=500, content={"error": "Failed to save refinement."})
 
 
-@app.post("/v1/chat/completions")
+@answer_router.post("/v1/chat/completions")
 async def openai_compat(req: CompletionRequest, request: Request):
-    if (refused := _refuse_unkeyed(request, "/v1/chat/completions")) is not None:
-        return refused
     client_ip = request.client.host if request.client else "unknown"
 
     if not _check_rate_limit(client_ip, "chat", RATE_CHAT):
@@ -424,3 +425,7 @@ if ui_dir.exists():
         return PlainTextResponse("", status_code=204)
 
     app.mount("/ui", StaticFiles(directory=str(ui_dir)), name="ui")
+
+
+# Mounted last, after every answering route is defined on it (include_router copies the routes it holds now).
+app.include_router(answer_router)
