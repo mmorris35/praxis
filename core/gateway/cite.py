@@ -23,7 +23,10 @@ import yaml
 DEFAULT_NO_CITATION = "The library has no cited answer to that question."
 ABBREV_FILE = Path(__file__).resolve().parents[1] / "config" / "cite.yaml"
 
-_CITE = re.compile(r"\[(?:Sources?\s*)?(\d{1,9}(?:\s*(?:[,–-]|and)\s*\d{1,9})*)\]", re.IGNORECASE)
+# A citation is "[n]" / "[Source n]", or "(Source n)" / "(Sources n, m)": the word Source is required in the
+# parenthesised form, so list numbers "(2)" and years "(2020)" are never read as citations. Both are range-checked.
+_NUMS = r"(\d{1,9}(?:\s*(?:[,–-]|and)\s*\d{1,9})*)"
+_CITE = re.compile(r"\[(?:Sources?\s*)?" + _NUMS + r"\]|\(Sources?\s+" + _NUMS + r"\)", re.IGNORECASE)
 # A sentence ends at . ! ? followed by whitespace and then a capital letter, a digit or "[" (B1: never before
 # lower case, so "e.g. a key" holds together), and never after an abbreviation listed in config/cite.yaml.
 _BOUNDARY = re.compile(r"[.!?]\s+(?=[A-Z0-9\[])")
@@ -49,7 +52,7 @@ def _ranges(group: str):
 
 
 def _cited(sentence: str, n_sources: int) -> bool:
-    spans = [r for m in _CITE.finditer(sentence) for r in _ranges(m.group(1))]
+    spans = [r for m in _CITE.finditer(sentence) for r in _ranges(m.group(1) or m.group(2))]
     return bool(spans) and all(1 <= lo <= hi <= n_sources for lo, hi in spans)
 
 

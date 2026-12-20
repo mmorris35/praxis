@@ -130,3 +130,30 @@ def test_p2_code_fence_is_one_unit():
     assert check(uncited) == ("Run this [1].\nDone [2].", 1)
     cited = "Steps:\n```\nset-policy -strict  # [1]\n```"
     assert check(cited)[0] == "```\nset-policy -strict  # [1]\n```"
+
+
+def test_p2_parenthesised_source_citation_counts():
+    """A local 8B model cites as "(Source n)"; the check reads it, range-checked like "[n]"."""
+    text = "The sky is blue (Source 2). Water boils at 100 C at sea level (Sources 1, 3). Unsupported claim."
+    out, dropped = check(text, 3)
+    assert out == "The sky is blue (Source 2). Water boils at 100 C at sea level (Sources 1, 3)." and dropped == 1
+
+
+def test_p2_parenthesised_source_out_of_range_or_bare_number_is_not_a_citation():
+    """Positive controls: "(Source 9)" with 3 passages, a bare "(2)" and a year "(2020)" never count."""
+    for text in ("A claim (Source 9).", "A claim (2).", "A study found this (2020)."):
+        out, dropped = check(text, 3, "Not in the library.")
+        assert out == "Not in the library." and dropped == 1, text
+
+
+def test_p2_parenthesised_and_bracket_forms_resolve_the_same():
+    """Same result: "(Source 3)" and "[3]" keep the same sentence against the same passages."""
+    assert check("The meeting is on Tuesday (Source 3).", 3) == ("The meeting is on Tuesday (Source 3).", 0)
+    assert check("The meeting is on Tuesday [3].", 3) == ("The meeting is on Tuesday [3].", 0)
+
+
+def test_p2_parenthesised_form_keeps_every_range_rule():
+    """(Source 99), (Source 0) and a bare (Source) are refused exactly as [99], [0] and [] are; no form, still dropped."""
+    for text in ("A claim (Source 99).", "A claim (Source 0).", "A claim (Source).", "A claim [99].", "A claim [0].",
+                 "A claim [].", "A claim with no citation at all."):
+        assert check(text, 3, "Not in the library.") == ("Not in the library.", 1), text
