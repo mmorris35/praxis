@@ -21,7 +21,7 @@ rag:
 
 llm:
   provider: openai_compat
-  base_url: http://127.0.0.1:8080/v1   # mlx_lm.server on this machine
+  base_url: http://127.0.0.1:8081/v1   # mlx_lm.server on this machine (8081: the host already serves another service on 8080)
   model: mlx-community/Meta-Llama-3.1-8B-Instruct-4bit   # the 8B build model; the eval picks the larger one
   temperature: 0.1
   max_tokens: 2000
