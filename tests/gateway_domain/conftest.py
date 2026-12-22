@@ -70,29 +70,33 @@ def configure():
 
 
 class FakeAnthropic:
-    """Stands in for anthropic.AsyncAnthropic; records each messages.create call."""
-    def __init__(self, text="fake answer"):
+    """Stands in for anthropic.AsyncAnthropic; records each messages.create call.
+    replies: the texts of successive calls, in order; `text` answers every call after they run out."""
+    def __init__(self, text="fake answer", replies=None):
         self.calls = []
+        self.replies = list(replies or [])
         outer = self
 
         class _Messages:
             async def create(self, **kwargs):
                 outer.calls.append(kwargs)
-                return type("R", (), {"content": [type("B", (), {"text": text})()]})()
+                reply = outer.replies.pop(0) if outer.replies else text
+                return type("R", (), {"content": [type("B", (), {"text": reply})()]})()
 
         self.messages = _Messages()
 
 
 class FakeOpenAI:
-    """Stands in for openai.AsyncOpenAI; records each chat.completions.create call."""
-    def __init__(self, text="fake answer"):
+    """Stands in for openai.AsyncOpenAI; records each chat.completions.create call. replies: as FakeAnthropic."""
+    def __init__(self, text="fake answer", replies=None):
         self.calls = []
+        self.replies = list(replies or [])
         outer = self
 
         class _Completions:
             async def create(self, **kwargs):
                 outer.calls.append(kwargs)
-                msg = type("M", (), {"content": text})()
+                msg = type("M", (), {"content": outer.replies.pop(0) if outer.replies else text})()
                 return type("R", (), {"choices": [type("C", (), {"message": msg})()]})()
 
         self.chat = type("Chat", (), {"completions": _Completions()})()
