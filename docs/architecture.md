@@ -98,7 +98,7 @@ Configurable backend (Claude, GPT, local models).
 
 One instruction for every domain (`core/config/instruction.txt`):
 
-> Answer only from the passages given. Cite each claim with its source number. If the passages don't contain the answer, say so.
+> Answer only from the passages given. End every sentence with the number of the passage it comes from, in square brackets, for example [2]. If the passages don't contain the answer, say so.
 
 No persona, no example commands, no output rules. Domain profiles are data and
 cannot set prompt text.
