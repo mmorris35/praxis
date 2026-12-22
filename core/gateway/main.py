@@ -290,15 +290,17 @@ async def api_chat(req: ChatRequest, request: Request):
         context, chunks = build_context(req.message, chunks)
         sources = extract_sources(chunks)
 
-        response, dropped = await answer(req.message, context, len(chunks))
-        cite_log.info(f"CITE path=/api/chat sources={len(chunks)} dropped={dropped}")
+        response, dropped, retried, dropped_first = await answer(req.message, context, len(chunks))
+        cite_log.info(f"CITE path=/api/chat sources={len(chunks)} dropped={dropped} retried={int(retried)} "
+                      f"dropped_first={dropped_first}")
 
         from .cite import cited_refs
         return {
             "response": response,
             "sources": sources,
-            "uncited_dropped": dropped,
+            "uncited_dropped": dropped,   # from the final checked answer, after a retry if one ran
             "cited_refs": cited_refs(response, len(chunks)),   # the passages the checked answer cites (one parser)
+            "cite_retried": retried,
             "on_praxis_outage": ON_PRAXIS_OUTAGE,
         }
     except Exception as e:
@@ -367,8 +369,9 @@ async def openai_compat(req: CompletionRequest, request: Request):
     chunks = retrieve(user_msg)
     context, chunks = build_context(user_msg, chunks)
 
-    response, dropped = await answer(user_msg, context, len(chunks))
-    cite_log.info(f"CITE path=/v1/chat/completions sources={len(chunks)} dropped={dropped}")
+    response, dropped, retried, dropped_first = await answer(user_msg, context, len(chunks))
+    cite_log.info(f"CITE path=/v1/chat/completions sources={len(chunks)} dropped={dropped} retried={int(retried)} "
+                  f"dropped_first={dropped_first}")
 
     return {
         "id": f"chatcmpl-{uuid.uuid4().hex[:8]}",

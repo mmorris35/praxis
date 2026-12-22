@@ -305,8 +305,9 @@ MUTANTS = [
         "id": "C3",
         "what": "/v1/chat/completions answers around the check",
         "file": "core/gateway/main.py",
-        "old": "    response, dropped = await answer(user_msg, context, len(chunks))\n",
-        "new": "    from gateway.llm import chat\n    response, dropped = await chat(user_msg, context), 0\n",
+        "old": "    response, dropped, retried, dropped_first = await answer(user_msg, context, len(chunks))\n",
+        "new": ("    from gateway.llm import chat\n"
+                "    response, dropped, retried, dropped_first = await chat(user_msg, context), 0, False, 0\n"),
         "twins": ["test_p2_openai_compat_applies_the_check", "test_p2_one_answer_path"],
     },
     {
@@ -833,6 +834,116 @@ MUTANTS = [
         "old": '    if llm.get("provider") != "openai_compat":\n',
         "new": '    if llm.get("provider") not in ("openai_compat", "anthropic"):\n',
         "twins": ["test_m5_local_only_model_stays_on_this_machine"],
+    },
+    {
+        "id": "R1",
+        "what": "M8 cite retry: /v1/chat/completions answers around llm.answer (a second answer path, no retry)",
+        "file": "core/gateway/main.py",
+        "old": "    response, dropped, retried, dropped_first = await answer(user_msg, context, len(chunks))\n",
+        "new": ("    from gateway.llm import chat as _chat\n"
+                "    from gateway.cite import check as _check\n"
+                "    response, dropped = _check(await _chat(user_msg, context), len(chunks),"
+                " get_domain().get(\"no_citation_message\", \"\"))\n"
+                "    retried, dropped_first = False, dropped\n"),
+        "twins": ["test_m8_both_endpoints_return_the_retried_answer"],
+    },
+    {
+        "id": "R2",
+        "what": "M8 cite retry: a reply with any sentence dropped is retried (not only a fully uncited one)",
+        "file": "core/gateway/llm.py",
+        "old": '    if _load_config()["llm"].get("cite_retry", 0) == 1 and kept_nothing and dropped >= 1:\n',
+        "new": '    if _load_config()["llm"].get("cite_retry", 0) == 1 and dropped >= 1:\n',
+        "twins": ["test_m8_retry_only_when_nothing_kept_and_something_dropped"],
+    },
+    {
+        "id": "R2b",
+        "what": "M8 cite retry: an empty reply is retried",
+        "file": "core/gateway/llm.py",
+        "old": '    if _load_config()["llm"].get("cite_retry", 0) == 1 and kept_nothing and dropped >= 1:\n',
+        "new": '    if _load_config()["llm"].get("cite_retry", 0) == 1 and kept_nothing:\n',
+        "twins": ["test_m8_retry_only_when_nothing_kept_and_something_dropped"],
+    },
+    {
+        "id": "R3",
+        "what": "M8 cite retry: the retry loops until something is cited (more than one retry)",
+        "file": "core/gateway/llm.py",
+        "old": ("        reply = await complete(system, system=system, history=history)\n"
+                "        checked, dropped = check(reply, n_sources, no_citation)\n"),
+        "new": ("        for _ in range(3):\n"
+                "            reply = await complete(system, system=system, history=history)\n"
+                "            checked, dropped = check(reply, n_sources, no_citation)\n"
+                "            if checked != (no_citation or DEFAULT_NO_CITATION):\n"
+                "                break\n"),
+        "twins": ["test_m8_a_model_that_never_cites_is_asked_exactly_twice"],
+    },
+    {
+        "id": "R4",
+        "what": "M8 cite retry: the retry turn is new prompt text (a literal in code, not the one instruction)",
+        "file": "core/gateway/llm.py",
+        "old": "        reply = await complete(system, system=system, history=history)\n",
+        "new": ("        reply = await complete(\"Please add a citation to every sentence.\","
+                " system=system, history=history)\n"),
+        "twins": ["test_m8_retry_conversation_is_the_same_instruction_restated"],
+    },
+    {
+        "id": "R5",
+        "what": "M8 cite retry: llm.cite_retry is not checked (2, true and '1' are accepted)",
+        "file": "core/gateway/llm.py",
+        "old": "    if isinstance(retry, bool) or not isinstance(retry, int) or retry not in CITE_RETRY_VALUES:\n",
+        "new": "    if False:\n",
+        "twins": ["test_m8_cite_retry_values_other_than_0_and_1_are_refused_by_name",
+                  "test_m8_bad_cite_retry_stops_the_gateway_at_startup"],
+    },
+    {
+        "id": "R5b",
+        "what": "M8 cite retry: a vertical turns the retry on in this change (data)",
+        "file": "verticals/med/gateway.yaml",
+        "old": "  temperature: 0   # deterministic",
+        "new": "  cite_retry: 1\n  temperature: 0   # deterministic",
+        "twins": ["test_m8_no_committed_vertical_turns_the_retry_on"],
+    },
+    {
+        "id": "R6",
+        "what": "M8 cite retry: a continued conversation skips the local_only check",
+        "file": "core/gateway/llm.py",
+        "old": "    privacy.check_local_only(_load_config())  # a local-only vertical's text never leaves this machine\n",
+        "new": "    if history is None:\n        privacy.check_local_only(_load_config())\n",
+        "twins": ["test_m8_local_only_is_checked_on_the_retry_call"],
+    },
+    {
+        "id": "R7",
+        "what": "M8 cite retry: the CITE line logs the answer text",
+        "file": "core/gateway/main.py",
+        "old": '        cite_log.info(f"CITE path=/api/chat sources={len(chunks)} dropped={dropped} retried={int(retried)} "\n',
+        "new": ('        cite_log.info(f"CITE path=/api/chat sources={len(chunks)} dropped={dropped} retried={int(retried)} "\n'
+                '                      f"text={response} "\n'),
+        "twins": ["test_m8_cite_log_counts_only_on_a_retried_ask"],
+    },
+    {
+        "id": "R7b",
+        "what": "M8 cite retry: the CITE line loses the retry counts",
+        "file": "core/gateway/main.py",
+        "old": '        cite_log.info(f"CITE path=/api/chat sources={len(chunks)} dropped={dropped} retried={int(retried)} "\n',
+        "new": '        cite_log.info(f"CITE path=/api/chat sources={len(chunks)} dropped={dropped} "\n',
+        "twins": ["test_m8_cite_log_counts_only_on_a_retried_ask"],
+    },
+    {
+        "id": "R8",
+        "what": "M8 cite retry: the retried reply is checked but the first check's result is returned",
+        "file": "core/gateway/llm.py",
+        "old": ("        reply = await complete(system, system=system, history=history)\n"
+                "        checked, dropped = check(reply, n_sources, no_citation)\n"),
+        "new": ("        reply = await complete(system, system=system, history=history)\n"
+                "        check(reply, n_sources, no_citation)\n"),
+        "twins": ["test_m8_api_chat_reports_the_retry_and_cites_the_final_answer"],
+    },
+    {
+        "id": "R8b",
+        "what": "M8 cite retry: /api/chat always reports cite_retried false",
+        "file": "core/gateway/main.py",
+        "old": '            "cite_retried": retried,\n',
+        "new": '            "cite_retried": False,\n',
+        "twins": ["test_m8_api_chat_reports_the_retry_and_cites_the_final_answer"],
     },
 ]
 
