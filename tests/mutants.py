@@ -945,6 +945,14 @@ MUTANTS = [
         "new": '            "cite_retried": False,\n',
         "twins": ["test_m8_api_chat_reports_the_retry_and_cites_the_final_answer"],
     },
+    {
+        "id": "R9",
+        "what": "M8 cite retry: answer() builds its own first ask instead of chat() (a second prompt builder)",
+        "file": "core/gateway/llm.py",
+        "old": "    reply = await chat(question, context)   # the first ask: the one builder of the three-thing prompt\n",
+        "new": "    reply = await complete(user_message(question, context), system=None)\n",
+        "twins": ["test_g4_prompt_snapshot"],
+    },
 ]
 
 IGNORE = shutil.ignore_patterns(".git", ".venv", "venv", "__pycache__", ".pytest_cache", "logs")
