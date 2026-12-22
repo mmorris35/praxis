@@ -293,10 +293,12 @@ async def api_chat(req: ChatRequest, request: Request):
         response, dropped = await answer(req.message, context, len(chunks))
         cite_log.info(f"CITE path=/api/chat sources={len(chunks)} dropped={dropped}")
 
+        from .cite import cited_refs
         return {
             "response": response,
             "sources": sources,
             "uncited_dropped": dropped,
+            "cited_refs": cited_refs(response, len(chunks)),   # the passages the checked answer cites (one parser)
             "on_praxis_outage": ON_PRAXIS_OUTAGE,
         }
     except Exception as e:

@@ -118,3 +118,18 @@ def check(answer: str, n_sources: int, no_citation_message: str = "") -> tuple[s
         return (no_citation_message or DEFAULT_NO_CITATION), dropped
     text = re.sub(r"\n{3,}", "\n\n", "\n".join(kept_lines)).strip()
     return text, dropped
+
+
+def cited_refs(answer: str, n_sources: int) -> list[int]:
+    """The passage numbers a CHECKED answer cites, sorted, from the same grammar check() enforces (one parser: a
+    caller listing "the sources this answer used" never re-parses citations). Only citations whose every range lies in
+    1..n_sources count, so expanding a range costs at most n_sources numbers. The no-citation message cites nothing."""
+    refs = set()
+    for line in (answer or "").split("\n"):
+        for s in _sentences(line):
+            if not _cited(s, n_sources):
+                continue
+            for m in _CITE.finditer(s):
+                for lo, hi in _ranges(m.group(1) or m.group(2)):
+                    refs.update(range(lo, hi + 1))
+    return sorted(refs)
