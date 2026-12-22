@@ -299,7 +299,7 @@ changes lives in a profile, `core/config/domains/<id>.yaml`, selected with
 A profile is data and carries no prompt text. Every domain sends the same
 instruction, `core/config/instruction.txt`:
 
-> Answer only from the passages given. Cite each claim with its source number. If the passages don't contain the answer, say so.
+> Answer only from the passages given. End every sentence with the number of the passage it comes from, in square brackets, for example [2]. If the passages don't contain the answer, say so.
 
 A profile that sets `system_prompt` or `context_header` is refused at startup.
 

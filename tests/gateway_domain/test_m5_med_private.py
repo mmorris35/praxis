@@ -183,3 +183,8 @@ def test_m5_med_vertical_is_private_as_committed():
     assert cfg["server"]["host"] == "127.0.0.1" and cfg["rag"]["chroma_path"] == "./data/chroma-med"
     for gw in sorted((ROOT / "verticals").glob("*/gateway.yaml")):
         privacy.check_local_only(yaml.safe_load(gw.read_text()))
+
+
+def test_m8_med_answers_at_temperature_0():
+    # The eval's zero flips across repeats were measured at temperature 0; at 0.1 the same questions flipped.
+    assert yaml.safe_load(MED.read_text())["llm"]["temperature"] == 0

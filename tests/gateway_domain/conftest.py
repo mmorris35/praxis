@@ -17,8 +17,8 @@ if str(CORE) not in sys.path:
 
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 BASE_LLM = {"model": "test-model", "temperature": 0.1, "max_tokens": 200}
-DEFAULT_PROMPT = ("Answer only from the passages given. Cite each claim with its source number. "
-                  "If the passages don't contain the answer, say so.")
+DEFAULT_PROMPT = ("Answer only from the passages given. End every sentence with the number of the passage it "
+                  "comes from, in square brackets, for example [2]. If the passages don't contain the answer, say so.")
 
 
 @pytest.fixture(autouse=True)

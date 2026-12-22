@@ -1,1 +1,1 @@
-Answer only from the passages given. Cite each claim with its source number. If the passages don't contain the answer, say so.
+Answer only from the passages given. End every sentence with the number of the passage it comes from, in square brackets, for example [2]. If the passages don't contain the answer, say so.
