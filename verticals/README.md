@@ -38,3 +38,14 @@ reply's check is final (at most one retry, so a fully uncited reply costs one ex
 get it, through the one answer path; `/api/chat` reports `cite_retried`, and the CITE log line carries `retried` and
 `dropped_first` (counts only). The citation check verifies form, not support: a retried sentence that cites [n] may
 still not be supported by passage n, so a vertical turns this on only after a support check of retried answers.
+
+Search-query rewrite (`rag.query_rewrite`, `core/gateway/rewrite.py` and `rag.retrieve`, 0 or 1, default 0; anything
+else is refused at startup by name): with 1, before searching, the gateway asks the configured model once per question,
+with the fixed text `core/config/rewrite.txt`, for up to 3 search queries naming the technical terms a question in
+everyday words may be about, and searches the question and those queries over the same collections, ranking every
+candidate by its best score (exact-ID lookup still reads the user's question only, and exact hits still come first).
+One extra model call per question, through the one model path, so `local_only` holds for it. The rewrites only find
+passages: they are never shown, never logged, and never sent to the answering prompt, which stays the instruction, the
+passages and the user's own question. A failed rewrite call falls back to the question alone. `/api/chat` reports
+`rewrites` (a count) and the CITE log line carries `rewrites` and `rewrite_failed` (counts only). Off in every
+committed vertical; turning it on is a one-line data change after its own retrieval check.

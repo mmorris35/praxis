@@ -1,0 +1,1 @@
+Rewrite the user's question as search queries for a reference library. The user may describe something in everyday words; the library uses technical terms. Write up to 3 queries, one per line, each naming a likely technical term or topic for what is described. Write only the queries: no numbering, no explanation, no answer.
