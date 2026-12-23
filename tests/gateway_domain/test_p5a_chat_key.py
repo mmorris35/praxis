@@ -238,7 +238,7 @@ def test_every_route_that_answers_is_behind_the_key_dependency(configure, monkey
 
         def offenders(handlers):
             return [path for path, src, routed in handlers
-                    if re.search(r"\b(retrieve|answer|build_context)\(", src) and not routed]
+                    if re.search(r"\b(retrieve|answer|build_context|find_passages)\(", src) and not routed]
 
         handlers = [(r.path, inspect.getsource(r.endpoint), r.path in on_router)
                     for r in main.app.routes if hasattr(r, "endpoint")]
@@ -248,10 +248,13 @@ def test_every_route_that_answers_is_behind_the_key_dependency(configure, monkey
         sys.modules.pop("gateway.main", None)
 
 
-ANSWERING = {"retrieve", "answer", "build_context"}
-# The one other entry that retrieves: the MCP server's knowledge_search tool, behind its own bearer-token verifier
+# find_passages: main.py's one retrieval helper for both answer endpoints (it calls retrieve and build_context); as an
+# answering name, any caller of it outside the router fails the check too, so the guarantee holds through it.
+ANSWERING = {"retrieve", "answer", "build_context", "find_passages"}
+# The other entries that retrieve: find_passages itself (called only from the two routed handlers, checked above
+# through ANSWERING), and the MCP server's knowledge_search tool, behind its own bearer-token verifier
 # (StaticTokenVerifier, the P5a MCP token). Any other caller anywhere in core/ fails the check below.
-OTHER_ENTRIES = {("core/mcp/server.py", "knowledge_search")}
+OTHER_ENTRIES = {("core/gateway/main.py", "find_passages"), ("core/mcp/server.py", "knowledge_search")}
 
 
 def answering_call_sites(root):

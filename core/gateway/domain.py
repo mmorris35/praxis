@@ -4,8 +4,9 @@ A profile lives at core/config/domains/<id>.yaml and is selected by `domain:`
 in core/config/gateway.yaml. `domain:` is required: without it the gateway
 refuses to start rather than silently picking a profile.
 
-A profile carries no prompt text. Every domain sends the same instruction,
-core/config/instruction.txt; a profile that tries to set prompt text is refused.
+A profile carries no prompt text. Every domain answers with the same instruction,
+core/config/instruction.txt (and, with rag.query_rewrite on, asks for search queries
+with the same core/config/rewrite.txt); a profile that tries to set prompt text is refused.
 """
 
 import os
@@ -32,8 +33,9 @@ FIELDS = (
 # Optional: chunking, requirement_id, regions (how `praxis ingest pdf` chunks
 # a document), see check_chunking; no_citation_message (the answer when no
 # sentence of the model's reply cites a passage, see cite.py).
-# Prompt text a profile may not set: the prompt is the one instruction, the
-# passages and the question, the same for every domain.
+# Prompt text a profile may not set: the answering prompt is the one instruction, the
+# passages and the question, the same for every domain (the rewrite step's text,
+# core/config/rewrite.txt, is fixed too and never reaches the answering prompt).
 PROMPT_FIELDS = ("system_prompt", "context_header")
 
 _config = None
@@ -93,7 +95,8 @@ def load_domain(domain_id: str) -> dict:
 
 
 def instruction() -> str:
-    """The one system instruction every domain sends (core/config/instruction.txt)."""
+    """The one system instruction every domain answers with (core/config/instruction.txt). The only other fixed
+    system text in the product is the search-query rewrite's (rewrite.py, core/config/rewrite.txt)."""
     return INSTRUCTION_FILE.read_text(encoding="utf-8").strip()
 
 

@@ -101,7 +101,7 @@ def _make_client(provider: str, cfg: dict):
 
 async def complete(user: str, system: str = None, max_tokens: int = None, history: list = None) -> str:
     """One request to the configured provider (llm.provider); returns the reply text.
-    Every model call in Praxis -- answers and wiki pages -- goes through here.
+    Every model call in Praxis -- answers, search-query rewrites (rewrite.py) and wiki pages -- goes through here.
     history: the earlier turns of the same conversation ({"role": "user" | "assistant", "content": ...}), sent
     before `user` as the model's conversation; None (the usual case) sends `user` alone."""
     privacy.check_local_only(_load_config())  # a local-only vertical's text never leaves this machine

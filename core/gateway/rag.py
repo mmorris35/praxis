@@ -41,6 +41,21 @@ def _load_config():
     return _config
 
 
+# rag.query_rewrite: 1 = one extra model call per question for up to 3 more search queries (rewrite.py);
+# 0 (default) = search the user's question alone.
+QUERY_REWRITE_VALUES = (0, 1)
+
+
+def query_rewrite(cfg: dict = None) -> int:
+    """rag.query_rewrite as data: 0 or 1. Anything else (true, 2, -1, "1") raises ValueError naming the key."""
+    if cfg is None:
+        cfg = _load_config()
+    value = ((cfg or {}).get("rag") or {}).get("query_rewrite", 0)
+    if isinstance(value, bool) or not isinstance(value, int) or value not in QUERY_REWRITE_VALUES:
+        raise ValueError(f"rag.query_rewrite must be 0 or 1, not {value!r}")
+    return value
+
+
 def _get_embedding_fn():
     global _embedding_fn
     if _embedding_fn is None:
@@ -56,16 +71,21 @@ def _get_reranker():
     return _reranker
 
 
-def _rerank(query: str, chunks: list[dict], top_k: int) -> list[dict]:
-    """Rerank chunks using cross-encoder for better relevance ordering."""
+def _rerank(query: str, chunks: list[dict], top_k: int, extra_queries=()) -> list[dict]:
+    """Rerank chunks using cross-encoder for better relevance ordering.
+
+    With extra_queries (rag.query_rewrite), a chunk's score is its best score over the question and every extra
+    query; with none, exactly the question's score, as before."""
     if not chunks:
         return chunks
     reranker = _get_reranker()
-    pairs = [(query, c["text"]) for c in chunks]
+    queries = [query, *extra_queries]
+    pairs = [(q, c["text"]) for q in queries for c in chunks]
     scores = reranker.predict(pairs)
-    scored = sorted(zip(scores, chunks), key=lambda x: x[0], reverse=True)
+    best = [max(float(scores[qi * len(chunks) + i]) for qi in range(len(queries))) for i in range(len(chunks))]
+    scored = sorted(zip(best, chunks), key=lambda x: x[0], reverse=True)
     for score, c in scored:
-        c["score"] = float(score)
+        c["score"] = score
     return [c for _, c in scored[:top_k]]
 
 
@@ -194,7 +214,7 @@ def _exact_lookup(col, rule: dict, query: str, seen_ids: dict) -> None:
                     seen_ids[chunk_id] = (_chunk(chunk_id, doc, found["metadatas"][i], distance, exact=True), distance)
 
 
-def retrieve(query: str, top_k: int = None, expand: bool = False) -> list[dict]:
+def retrieve(query: str, top_k: int = None, expand: bool = False, extra_queries=()) -> list[dict]:
     """Hybrid retrieval across all configured collections.
 
     Exact-ID first: in every collection one of the domain's exact_id rules
@@ -202,6 +222,12 @@ def retrieve(query: str, top_k: int = None, expand: bool = False) -> list[dict]:
     are looked up by id / metadata before semantic search. Those chunks are
     returned ahead of the semantic results, so the reranker can order them
     but never push them out of the top_k.
+
+    extra_queries (rag.query_rewrite, rewrite.py): more search queries for the
+    same question. Each runs the same semantic search over the same collections
+    into the same candidate set, after the query itself; a candidate's rerank
+    score is its best over the query and the extra queries. Exact-ID lookup
+    reads the query (the user's own words) only. With none, nothing differs.
     """
     cfg = _load_config()["rag"]
     if top_k is None:
@@ -209,6 +235,7 @@ def retrieve(query: str, top_k: int = None, expand: bool = False) -> list[dict]:
 
     seen_ids = {}
     collection_names = _get_all_collection_names()
+    queries = [query, *extra_queries]
 
     for col_name in collection_names:
         try:
@@ -220,23 +247,26 @@ def retrieve(query: str, top_k: int = None, expand: bool = False) -> list[dict]:
         for rule in rules:
             _exact_lookup(col, rule, query, seen_ids)
 
-        # Semantic search
+        # Semantic search: the query first, then each extra query, into the same candidate set
         ann_k = max(top_k, 20)
-        results = col.query(query_texts=[query], n_results=ann_k)
-        for i in range(len(results["ids"][0])):
-            chunk_id = results["ids"][0][i]
-            if results["documents"][0][i] is None:
-                continue  # a deleted chunk the vector index still returns: no text, no passage
-            if is_wiki_chunk(chunk_id, results["metadatas"][0][i]):
-                continue
-            distance = results["distances"][0][i] if results.get("distances") else 999
-            known = seen_ids.get(chunk_id)
-            if known is None or (not known[0].get("exact") and distance < known[1]):
-                seen_ids[chunk_id] = (_chunk(chunk_id, results["documents"][0][i],
-                                             results["metadatas"][0][i], distance), distance)
+        for q in queries:
+            results = col.query(query_texts=[q], n_results=ann_k)
+            for i in range(len(results["ids"][0])):
+                chunk_id = results["ids"][0][i]
+                if results["documents"][0][i] is None:
+                    continue  # a deleted chunk the vector index still returns: no text, no passage
+                if is_wiki_chunk(chunk_id, results["metadatas"][0][i]):
+                    continue
+                distance = results["distances"][0][i] if results.get("distances") else 999
+                known = seen_ids.get(chunk_id)
+                if known is None or (not known[0].get("exact") and distance < known[1]):
+                    seen_ids[chunk_id] = (_chunk(chunk_id, results["documents"][0][i],
+                                                 results["metadatas"][0][i], distance), distance)
 
     all_chunks = [v[0] for v in sorted(seen_ids.values(), key=lambda x: x[1])]
-    ranked = _rerank(query, all_chunks, len(all_chunks))
+    # Without extra queries the rerank call is exactly as before (a caller's stand-in may take three arguments).
+    ranked = (_rerank(query, all_chunks, len(all_chunks), extra_queries=extra_queries) if extra_queries
+              else _rerank(query, all_chunks, len(all_chunks)))
     exact = [c for c in ranked if c.get("exact")]
     rest = [c for c in ranked if not c.get("exact")]
     return (exact + rest)[:top_k]

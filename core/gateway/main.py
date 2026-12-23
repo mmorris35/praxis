@@ -17,14 +17,15 @@ if env_file.exists():
             k, v = line.split("=", 1)
             os.environ.setdefault(k.strip(), v.strip())
 
-from gateway.rag import retrieve, extract_sources
+from gateway.rag import retrieve, extract_sources, query_rewrite
 from gateway.llm import answer, check_config
-from gateway import review
+from gateway import review, rewrite
 from gateway.domain import get_domain
 from gateway.context import build_context
 
-# Refuse to start on a bad llm config or domain profile, naming the problem.
+# Refuse to start on a bad llm config, rag.query_rewrite or domain profile, naming the problem.
 check_config()
+QUERY_REWRITE = query_rewrite()
 get_domain()
 
 # --- Logging ---
@@ -259,6 +260,30 @@ async def health():
             "search_config_mismatches": search_config(), "on_praxis_outage": ON_PRAXIS_OUTAGE}
 
 
+async def find_passages(question: str) -> tuple[str, list[dict], list[str], int]:
+    """THE retrieval path: both answering endpoints find their passages here, so neither can differ. Returns
+    (context, the passages used, the extra search queries, rewrite_failed).
+
+    rag.query_rewrite 1: one model call (rewrite.extra_queries) for up to 3 more search queries, searched with the
+    question (rag.retrieve extra_queries). A model error there falls back to the question alone, counted as
+    rewrite_failed=1; a local-only refusal (privacy.PrivacyError) is not caught: the ask fails, as it does today.
+    rag.query_rewrite 0 (default): the question alone, and retrieve is called exactly as before.
+    The extra queries only find passages: the caller sends the model the instruction, the passages and the
+    question, and logs or returns their count only, never their text."""
+    rewrites, rewrite_failed = [], 0
+    if QUERY_REWRITE:
+        try:
+            rewrites = await rewrite.extra_queries(question)
+        except privacy.PrivacyError:
+            raise
+        except Exception as e:
+            rewrite_failed = 1
+            cite_log.warning(f"REWRITE_FAILED error={type(e).__name__}")  # the type only: a message could carry text
+    chunks = retrieve(question, extra_queries=rewrites) if rewrites else retrieve(question)
+    context, chunks = build_context(question, chunks)
+    return context, chunks, rewrites, rewrite_failed
+
+
 @answer_router.post("/api/chat")
 async def api_chat(req: ChatRequest, request: Request):
     client_ip = request.client.host if request.client else "unknown"
@@ -286,13 +311,12 @@ async def api_chat(req: ChatRequest, request: Request):
     try:
         # Retrieve passages; the prompt is the instruction, these passages
         # (trimmed to llm.max_context_tokens if set) and the question.
-        chunks = retrieve(req.message)
-        context, chunks = build_context(req.message, chunks)
+        context, chunks, rewrites, rewrite_failed = await find_passages(req.message)
         sources = extract_sources(chunks)
 
         response, dropped, retried, dropped_first = await answer(req.message, context, len(chunks))
         cite_log.info(f"CITE path=/api/chat sources={len(chunks)} dropped={dropped} retried={int(retried)} "
-                      f"dropped_first={dropped_first}")
+                      f"dropped_first={dropped_first} rewrites={len(rewrites)} rewrite_failed={rewrite_failed}")
 
         from .cite import cited_refs
         return {
@@ -301,6 +325,7 @@ async def api_chat(req: ChatRequest, request: Request):
             "uncited_dropped": dropped,   # from the final checked answer, after a retry if one ran
             "cited_refs": cited_refs(response, len(chunks)),   # the passages the checked answer cites (one parser)
             "cite_retried": retried,
+            "rewrites": len(rewrites),   # how many extra search queries ran (count only, never their text)
             "on_praxis_outage": ON_PRAXIS_OUTAGE,
         }
     except Exception as e:
@@ -366,12 +391,11 @@ async def openai_compat(req: CompletionRequest, request: Request):
         security_log.warning(f"INJECTION_BLOCKED_COMPAT ip={client_ip}")
         return JSONResponse(status_code=400, content={"error": "invalid_request"})
 
-    chunks = retrieve(user_msg)
-    context, chunks = build_context(user_msg, chunks)
+    context, chunks, rewrites, rewrite_failed = await find_passages(user_msg)
 
     response, dropped, retried, dropped_first = await answer(user_msg, context, len(chunks))
     cite_log.info(f"CITE path=/v1/chat/completions sources={len(chunks)} dropped={dropped} retried={int(retried)} "
-                  f"dropped_first={dropped_first}")
+                  f"dropped_first={dropped_first} rewrites={len(rewrites)} rewrite_failed={rewrite_failed}")
 
     return {
         "id": f"chatcmpl-{uuid.uuid4().hex[:8]}",
