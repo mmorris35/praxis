@@ -194,7 +194,7 @@ def test_m8_cite_log_counts_only_on_a_retried_ask(configure, monkeypatch, caplog
     out = asyncio.run(main.api_chat(main.ChatRequest(message=QUESTION), REQ))
     assert out["response"] == second
     cite_lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("CITE ")]
-    assert cite_lines == ["CITE path=/api/chat sources=1 dropped=0 retried=1 dropped_first=2"]
+    assert cite_lines == ["CITE path=/api/chat sources=1 dropped=0 retried=1 dropped_first=2 rewrites=0 rewrite_failed=0"]
     logged = [r.getMessage() for r in caplog.records]
     logged += [p.read_text(errors="replace") for p in main.LOG_DIR.rglob("*") if p.is_file()]
     assert not any(marker in line for line in logged)

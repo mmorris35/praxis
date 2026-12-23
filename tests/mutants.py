@@ -45,11 +45,11 @@ MUTANTS = [
         "id": "M3",
         "what": "G3: the core gateway feeds recorded refinements into the prompt",
         "file": "core/gateway/main.py",
-        "old": "        context, chunks = build_context(req.message, chunks)\n",
-        "new": ("        context, chunks = build_context(req.message, chunks)\n"
-                "        import pathlib as _pl\n"
-                "        _p = _pl.Path(review_path())\n"
-                "        context = (_p.read_text() if _p.exists() else '') + context\n"),
+        "old": "    context, chunks = build_context(question, chunks)\n",
+        "new": ("    context, chunks = build_context(question, chunks)\n"
+                "    import pathlib as _pl\n"
+                "    _p = _pl.Path(review_path())\n"
+                "    context = (_p.read_text() if _p.exists() else '') + context\n"),
         "twins": ["test_g3_core_prompt_has_no_lesson_refinement_or_wiki"],
     },
     {
@@ -952,6 +952,55 @@ MUTANTS = [
         "old": "    reply = await chat(question, context)   # the first ask: the one builder of the three-thing prompt\n",
         "new": "    reply = await complete(user_message(question, context), system=None)\n",
         "twins": ["test_g4_prompt_snapshot"],
+    },
+    {
+        "id": "Q2",
+        "what": "Q1 query rewrite: the rewrites are asked for but not searched (retrieve gets the question alone)",
+        "file": "core/gateway/main.py",
+        "old": "    chunks = retrieve(question, extra_queries=rewrites) if rewrites else retrieve(question)\n",
+        "new": "    chunks = retrieve(question)\n",
+        "twins": ["test_q1_on_both_endpoints_search_the_question_then_the_rewrites"],
+    },
+    {
+        "id": "Q4",
+        "what": "Q1 query rewrite: the rewrites are appended to the question in the answering prompt",
+        "file": "core/gateway/main.py",
+        "old": "        response, dropped, retried, dropped_first = await answer(req.message, context, len(chunks))\n",
+        "new": ("        response, dropped, retried, dropped_first = await answer("
+                "req.message + \" \" + \" \".join(rewrites), context, len(chunks))\n"),
+        "twins": ["test_q1_rewrites_never_enter_the_answering_prompt"],
+    },
+    {
+        "id": "Q5",
+        "what": "Q1 query rewrite: exact-ID lookup reads the rewrites too",
+        "file": "core/gateway/rag.py",
+        "old": "            _exact_lookup(col, rule, query, seen_ids)\n",
+        "new": "            _exact_lookup(col, rule, \" \".join(queries), seen_ids)\n",
+        "twins": ["test_q1_exact_id_lookup_reads_the_question_only"],
+    },
+    {
+        "id": "Q6",
+        "what": "Q1 query rewrite: the reranker scores the question alone (the rewrites only widen the candidates)",
+        "file": "core/gateway/rag.py",
+        "old": "    queries = [query, *extra_queries]\n    pairs = [(q, c[\"text\"]) for q in queries for c in chunks]\n",
+        "new": "    queries = [query]\n    pairs = [(q, c[\"text\"]) for q in queries for c in chunks]\n",
+        "twins": ["test_q1_rank_is_the_best_score_over_the_question_and_the_rewrites"],
+    },
+    {
+        "id": "Q8",
+        "what": "Q1 query rewrite: a bare except swallows the local-only refusal too (the ask falls back and goes on)",
+        "file": "core/gateway/main.py",
+        "old": "        except privacy.PrivacyError:\n            raise\n        except Exception as e:\n",
+        "new": "        except Exception as e:\n",
+        "twins": ["test_q1_a_local_only_refusal_is_not_swallowed"],
+    },
+    {
+        "id": "Q10",
+        "what": "Q1 query rewrite: the CITE line logs the rewrites' text",
+        "file": "core/gateway/main.py",
+        "old": '                      f"dropped_first={dropped_first} rewrites={len(rewrites)} rewrite_failed={rewrite_failed}")\n',
+        "new": '                      f"dropped_first={dropped_first} rewrites={rewrites} rewrite_failed={rewrite_failed}")\n',
+        "twins": ["test_q1_logs_and_response_carry_counts_never_a_rewrite"],
     },
 ]
 
