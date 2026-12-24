@@ -56,6 +56,20 @@ def query_rewrite(cfg: dict = None) -> int:
     return value
 
 
+# rag.query_rewrite_add: how many passages the extra queries may add after the question's own top_k.
+QUERY_REWRITE_ADD_DEFAULT, QUERY_REWRITE_ADD_MAX = 6, 12
+
+
+def query_rewrite_add(cfg: dict = None) -> int:
+    """rag.query_rewrite_add as data: 1 to 12, 6 when unset. Anything else raises ValueError naming the key."""
+    if cfg is None:
+        cfg = _load_config()
+    value = ((cfg or {}).get("rag") or {}).get("query_rewrite_add", QUERY_REWRITE_ADD_DEFAULT)
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= QUERY_REWRITE_ADD_MAX:
+        raise ValueError(f"rag.query_rewrite_add must be 1 to {QUERY_REWRITE_ADD_MAX}, not {value!r}")
+    return value
+
+
 def _get_embedding_fn():
     global _embedding_fn
     if _embedding_fn is None:
@@ -74,8 +88,8 @@ def _get_reranker():
 def _rerank(query: str, chunks: list[dict], top_k: int, extra_queries=()) -> list[dict]:
     """Rerank chunks using cross-encoder for better relevance ordering.
 
-    With extra_queries (rag.query_rewrite), a chunk's score is its best score over the question and every extra
-    query; with none, exactly the question's score, as before."""
+    With extra_queries, a chunk's score is its best score over query and every extra query; with none, exactly the
+    query's score."""
     if not chunks:
         return chunks
     reranker = _get_reranker()
@@ -214,6 +228,26 @@ def _exact_lookup(col, rule: dict, query: str, seen_ids: dict) -> None:
                     seen_ids[chunk_id] = (_chunk(chunk_id, doc, found["metadatas"][i], distance, exact=True), distance)
 
 
+def _semantic_search(col, query: str, ann_k: int, seen_ids: dict) -> None:
+    """One semantic search of one collection into seen_ids, keeping each chunk's nearest hit; an exact-ID hit stays."""
+    results = col.query(query_texts=[query], n_results=ann_k)
+    for i in range(len(results["ids"][0])):
+        chunk_id = results["ids"][0][i]
+        if results["documents"][0][i] is None:
+            continue  # a deleted chunk the vector index still returns: no text, no passage
+        if is_wiki_chunk(chunk_id, results["metadatas"][0][i]):
+            continue
+        distance = results["distances"][0][i] if results.get("distances") else 999
+        known = seen_ids.get(chunk_id)
+        if known is None or (not known[0].get("exact") and distance < known[1]):
+            seen_ids[chunk_id] = (_chunk(chunk_id, results["documents"][0][i],
+                                         results["metadatas"][0][i], distance), distance)
+
+
+def _by_distance(seen_ids: dict) -> list[dict]:
+    return [v[0] for v in sorted(seen_ids.values(), key=lambda x: x[1])]
+
+
 def retrieve(query: str, top_k: int = None, expand: bool = False, extra_queries=()) -> list[dict]:
     """Hybrid retrieval across all configured collections.
 
@@ -224,52 +258,46 @@ def retrieve(query: str, top_k: int = None, expand: bool = False, extra_queries=
     but never push them out of the top_k.
 
     extra_queries (rag.query_rewrite, rewrite.py): more search queries for the
-    same question. Each runs the same semantic search over the same collections
-    into the same candidate set, after the query itself; a candidate's rerank
-    score is its best over the query and the extra queries. Exact-ID lookup
-    reads the query (the user's own words) only. With none, nothing differs.
+    same question. They only ADD: the first top_k passages are exactly the ones
+    the query alone gives, in the same order; after them come up to
+    rag.query_rewrite_add passages that only the extra queries found, best score
+    over the extra queries first, each marked "added" so that a token budget
+    (context.py) fills with the question's own first. (One shared ranking let
+    the short technical queries push the question's own passages out:
+    2026-12-24, 19% of them were left.) Exact-ID lookup reads the query (the user's own words) only.
     """
-    cfg = _load_config()["rag"]
+    config = _load_config()
+    cfg = config["rag"]
     if top_k is None:
         top_k = cfg["top_k"]
 
-    seen_ids = {}
-    collection_names = _get_all_collection_names()
-    queries = [query, *extra_queries]
+    seen_ids, extra_ids = {}, {}
+    ann_k = max(top_k, 20)
 
-    for col_name in collection_names:
+    for col_name in _get_all_collection_names():
         try:
             col = _get_collection(col_name)
         except Exception:
             continue
 
-        rules = _exact_id_rules(col_name, cfg["collection"])
-        for rule in rules:
+        for rule in _exact_id_rules(col_name, cfg["collection"]):
             _exact_lookup(col, rule, query, seen_ids)
 
-        # Semantic search: the query first, then each extra query, into the same candidate set
-        ann_k = max(top_k, 20)
-        for q in queries:
-            results = col.query(query_texts=[q], n_results=ann_k)
-            for i in range(len(results["ids"][0])):
-                chunk_id = results["ids"][0][i]
-                if results["documents"][0][i] is None:
-                    continue  # a deleted chunk the vector index still returns: no text, no passage
-                if is_wiki_chunk(chunk_id, results["metadatas"][0][i]):
-                    continue
-                distance = results["distances"][0][i] if results.get("distances") else 999
-                known = seen_ids.get(chunk_id)
-                if known is None or (not known[0].get("exact") and distance < known[1]):
-                    seen_ids[chunk_id] = (_chunk(chunk_id, results["documents"][0][i],
-                                                 results["metadatas"][0][i], distance), distance)
+        # Semantic search: the query into its own candidates, then each extra query into theirs
+        _semantic_search(col, query, ann_k, seen_ids)
+        for q in extra_queries:
+            _semantic_search(col, q, ann_k, extra_ids)
 
-    all_chunks = [v[0] for v in sorted(seen_ids.values(), key=lambda x: x[1])]
-    # Without extra queries the rerank call is exactly as before (a caller's stand-in may take three arguments).
-    ranked = (_rerank(query, all_chunks, len(all_chunks), extra_queries=extra_queries) if extra_queries
-              else _rerank(query, all_chunks, len(all_chunks)))
+    all_chunks = _by_distance(seen_ids)
+    ranked = _rerank(query, all_chunks, len(all_chunks))
     exact = [c for c in ranked if c.get("exact")]
     rest = [c for c in ranked if not c.get("exact")]
-    return (exact + rest)[:top_k]
+    own = (exact + rest)[:top_k]
+    if not extra_queries:
+        return own
+    held = {c["id"] for c in own}
+    more = [{**c, "added": True} for c in _by_distance(extra_ids) if c["id"] not in held]
+    return own + _rerank(extra_queries[0], more, query_rewrite_add(config), extra_queries=extra_queries[1:])
 
 
 def where_from(chunk: dict) -> str:

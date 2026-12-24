@@ -17,7 +17,7 @@ if env_file.exists():
             k, v = line.split("=", 1)
             os.environ.setdefault(k.strip(), v.strip())
 
-from gateway.rag import retrieve, extract_sources, query_rewrite
+from gateway.rag import retrieve, extract_sources, query_rewrite, query_rewrite_add
 from gateway.llm import answer, check_config
 from gateway import review, rewrite
 from gateway.domain import get_domain
@@ -26,6 +26,7 @@ from gateway.context import build_context
 # Refuse to start on a bad llm config, rag.query_rewrite or domain profile, naming the problem.
 check_config()
 QUERY_REWRITE = query_rewrite()
+query_rewrite_add()   # retrieve reads it; a bad value stops the start, not the first question
 get_domain()
 
 # --- Logging ---
