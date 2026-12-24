@@ -248,7 +248,8 @@ def test_q1_the_rewrites_never_push_out_the_questions_own_passages(configure, mo
     rag = _store_and_scores(configure, monkeypatch, hits, scores)
     alone = [c["id"] for c in rag.retrieve("q")]
     assert alone == ["q2", "q1", "q3"]
-    assert [c["id"] for c in rag.retrieve("q", extra_queries=["r"])] == alone + ["r2", "r1"]
+    out = rag.retrieve("q", extra_queries=["r"])
+    assert [(c["id"], c.get("added", False)) for c in out] == [(i, False) for i in alone] + [("r2", True), ("r1", True)]
     # an exact-ID hit still leads, and still only for the user's own words
     out = rag.retrieve("q AC-2", extra_queries=["r"])
     assert out[0]["id"] == "exact" and out[0]["exact"] is True and [c["id"] for c in out[-2:]] == ["r2", "r1"]

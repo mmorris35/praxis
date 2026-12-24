@@ -261,9 +261,10 @@ def retrieve(query: str, top_k: int = None, expand: bool = False, extra_queries=
     same question. They only ADD: the first top_k passages are exactly the ones
     the query alone gives, in the same order; after them come up to
     rag.query_rewrite_add passages that only the extra queries found, best score
-    over the extra queries first. (One shared ranking let the short technical
-    queries push the question's own passages out: 2026-12-24, 19% of them were
-    left.) Exact-ID lookup reads the query (the user's own words) only.
+    over the extra queries first, each marked "added" so that a token budget
+    (context.py) fills with the question's own first. (One shared ranking let
+    the short technical queries push the question's own passages out:
+    2026-12-24, 19% of them were left.) Exact-ID lookup reads the query (the user's own words) only.
     """
     config = _load_config()
     cfg = config["rag"]
@@ -295,7 +296,7 @@ def retrieve(query: str, top_k: int = None, expand: bool = False, extra_queries=
     if not extra_queries:
         return own
     held = {c["id"] for c in own}
-    more = [c for c in _by_distance(extra_ids) if c["id"] not in held]
+    more = [{**c, "added": True} for c in _by_distance(extra_ids) if c["id"] not in held]
     return own + _rerank(extra_queries[0], more, query_rewrite_add(config), extra_queries=extra_queries[1:])
 
 

@@ -45,6 +45,7 @@ with the fixed text `core/config/rewrite.txt`, for up to 3 search queries naming
 everyday words may be about, and searches the question and those queries over the same collections. The queries only
 add: the first `rag.top_k` passages are exactly the ones the question alone gives, in the same order, and after them
 come up to `rag.query_rewrite_add` passages (1 to 12, default 6) that only the extra queries found, best score first.
+With `llm.max_context_tokens` they only take the room the question's own passages leave.
 Exact-ID lookup still reads the user's question only, and exact hits still come first.
 One extra model call per question, through the one model path, so `local_only` holds for it. The rewrites only find
 passages: they are never shown, never logged, and never sent to the answering prompt, which stays the instruction, the

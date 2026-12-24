@@ -98,3 +98,47 @@ def test_t6_budget_never_sends_empty_context(configure):
                   max_context_tokens=_budget_for(QUESTION, [_chunk(9, 0)]) + extra)
         ctx, kept = build_context(QUESTION, chunks)
         assert kept and kept[0]["id"] == "c1" and "[Source 1]" in ctx
+
+
+# --- passages the extra queries added (rag.retrieve "added"): higher scores, still after the question's own ---
+
+def _added(i, score, size=300):
+    return {**_chunk(i, score), "text": f"chunk-{i} " + "x" * size, "added": True}
+
+
+def _kept(configure, budget, chunks):
+    configure("default", provider="anthropic", max_context_tokens=budget)
+    from gateway.context import build_context
+    ctx, kept = build_context(QUESTION, chunks)
+    assert _total(ctx) <= budget
+    return [c["id"] for c in kept], ctx
+
+
+def test_t6_added_passages_only_take_the_room_the_own_ones_leave(configure):
+    configure("default", provider="anthropic")
+    own, more = [_chunk(0, -4), _chunk(1, -5), _chunk(2, -6)], [_added(3, 9), _added(4, 8)]
+    for held, want in ((own, ["c0", "c1", "c2"]), (own + more[:1], ["c0", "c1", "c2", "c3"]), (own[:2], ["c0", "c1"])):
+        assert _kept(configure, _budget_for(QUESTION, held), own + more)[0] == want
+
+
+def test_t6_a_small_added_passage_never_replaces_the_truncated_own_one(configure):
+    configure("default", provider="anthropic")
+    own, small = _chunk(0, -4), _added(1, 9, size=1)
+    budget = _budget_for(QUESTION, [small])
+    assert _budget_for(QUESTION, [own]) > budget
+    ids, ctx = _kept(configure, budget, [own, small])
+    assert ids == ["c0"] and " [...]" in ctx and (ids, ctx) == _kept(configure, budget, [own])
+    # the question itself found nothing: then the added ones are the context
+    assert _kept(configure, budget, [small])[0] == ["c1"]
+
+
+def test_t6_own_passages_are_the_same_with_and_without_added_ones_at_any_budget(configure):
+    import random
+    rng = random.Random(20261224)
+    configure("default", provider="anthropic")
+    for _ in range(60):
+        own = [{**_chunk(i, rng.uniform(-9, 9)), "text": f"chunk-{i} " + "x" * rng.randrange(1, 900)} for i in range(rng.randrange(1, 6))]
+        more = [_added(10 + i, rng.uniform(-9, 9), rng.randrange(1, 900)) for i in range(rng.randrange(1, 5))]
+        budget = rng.randrange(_budget_for(QUESTION, [{**own[0], "text": " [...]"}]), _budget_for(QUESTION, own + more) + 5)
+        alone, both = _kept(configure, budget, own)[0], _kept(configure, budget, own + more)[0]
+        assert [i for i in both if int(i[1:]) < 10] == alone
