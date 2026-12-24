@@ -224,29 +224,62 @@ def test_q1_exact_id_lookup_reads_the_question_only(configure, monkeypatch, clea
     assert [s["source_url"].rsplit("/", 1)[1] for s in out2["sources"]] == ["p-3.1.2"]
 
 
-# --- 6: ranking uses the best score over all queries; exact hits still first ---
+# --- 6: the rewrites only add: the question's own passages first and unchanged, then the rewrites' best ---
 
-def test_q1_rank_is_the_best_score_over_the_question_and_the_rewrites(configure, monkeypatch):
+def _store_and_scores(configure, monkeypatch, hits, scores, **rag_cfg):
+    """rag over a FakeStore of made-up passages; scores {(query, id): score}, 0 when not named."""
     configure("default")
     import gateway.rag as rag
-    cfg = {"collection": "kb", "top_k": 12}
-    store = FakeStore({"q": ["a", "b"], "r": ["b", "a"]})
-    PASSAGES.update({"a": ("text a", ""), "b": ("text b", ""), "c": ("text c", "AC-2")})
-    table = {("q", "text a"): 0.1, ("r", "text a"): 0.9, ("q", "text b"): 0.5, ("r", "text b"): 0.2,
-             ("q", "text c"): -1.0, ("r", "text c"): -1.0}
-    table.update({("q AC-2", t): table[("q", t)] for t in ("text a", "text b", "text c")})
-    try:
-        monkeypatch.setattr(rag, "_load_config", lambda: {"rag": cfg})
-        monkeypatch.setattr(rag, "_get_collection", lambda name=None: store)
-        monkeypatch.setattr(rag, "_get_reranker",
-                            lambda: type("CE", (), {"predict": lambda self, pairs: [table[p] for p in pairs]})())
-        out = rag.retrieve("q", extra_queries=["r"])
-        assert [(c["id"], c["score"]) for c in out] == [("a", 0.9), ("b", 0.5)]  # a: low on q, high on r
-        out = rag.retrieve("q AC-2", extra_queries=["r"])  # c is an exact hit (lowest score everywhere): it leads
-        assert [c["id"] for c in out] == ["c", "a", "b"] and out[0]["exact"] is True
-    finally:
-        for k in ("a", "b", "c"):
-            PASSAGES.pop(k, None)
+    names = {cid for ids in hits.values() for cid in ids}
+    for cid in names:
+        monkeypatch.setitem(PASSAGES, cid, (f"text {cid}", ""))
+    monkeypatch.setitem(PASSAGES, "exact", ("text exact", "AC-2"))
+    ce = type("CE", (), {"predict": lambda self, pairs: [scores.get((q, t.removeprefix("text ")), 0.0) for q, t in pairs]})
+    monkeypatch.setattr(rag, "_load_config", lambda: {"rag": {"collection": "kb", "top_k": 3, **rag_cfg}})
+    monkeypatch.setattr(rag, "_get_collection", lambda name=None: FakeStore(hits))
+    monkeypatch.setattr(rag, "_get_reranker", lambda: ce())
+    return rag
+
+
+def test_q1_the_rewrites_never_push_out_the_questions_own_passages(configure, monkeypatch):
+    """The fault of the shared ranking: every rewrite passage scores higher than every passage of the question."""
+    hits = {"q": ["q1", "q2", "q3", "q4"], "r": ["r1", "r2"], "q AC-2": ["q1", "q2", "q3"]}
+    scores = {("q", "q1"): -5, ("q", "q2"): -4, ("q", "q3"): -6, ("q", "q4"): -7, ("r", "r1"): 8, ("r", "r2"): 9}
+    rag = _store_and_scores(configure, monkeypatch, hits, scores)
+    alone = [c["id"] for c in rag.retrieve("q")]
+    assert alone == ["q2", "q1", "q3"]
+    assert [c["id"] for c in rag.retrieve("q", extra_queries=["r"])] == alone + ["r2", "r1"]
+    # an exact-ID hit still leads, and still only for the user's own words
+    out = rag.retrieve("q AC-2", extra_queries=["r"])
+    assert out[0]["id"] == "exact" and out[0]["exact"] is True and [c["id"] for c in out[-2:]] == ["r2", "r1"]
+
+
+def test_q1_added_passages_are_new_ranked_by_the_best_rewrite_score_and_capped(configure, monkeypatch):
+    # q1 is found by the question and a rewrite: it stays in its own place, once. q4 missed the question's top 3 and a
+    # rewrite finds it: it may be added. r1 is weak for r and strong for s: its best score counts.
+    hits = {"q": ["q1", "q2", "q3", "q4"], "r": ["q1", "r1", "r2"], "s": ["r1", "q4"]}
+    scores = {("q", "q1"): 4, ("q", "q2"): 3, ("q", "q3"): 2, ("q", "q4"): 1, ("r", "q1"): 9, ("r", "r1"): 1,
+              ("r", "r2"): 5, ("s", "r1"): 7, ("s", "q4"): 6}
+    for add, want in ((1, ["r1"]), (2, ["r1", "q4"]), (12, ["r1", "q4", "r2"])):
+        rag = _store_and_scores(configure, monkeypatch, hits, scores, query_rewrite_add=add)
+        assert [c["id"] for c in rag.retrieve("q", extra_queries=["r", "s"])] == ["q1", "q2", "q3"] + want
+    # unset: 6
+    many = {"q": ["q1"], "r": [f"r{n}" for n in range(9)]}
+    rag = _store_and_scores(configure, monkeypatch, many, {})
+    assert len(rag.retrieve("q", extra_queries=["r"])) == 1 + 6
+
+
+def test_q1_own_passages_first_holds_over_generated_scores(configure, monkeypatch):
+    """For any hits and any scores: with rewrites, the first top_k is the question's own list, ids and order."""
+    rng = random.Random(20261224)
+    for _ in range(200):
+        pool = [f"p{n}" for n in range(rng.randrange(1, 15))]
+        hits = {q: rng.sample(pool, rng.randrange(0, len(pool) + 1)) for q in ("q", "r", "s", "t")}
+        scores = {(q, cid): rng.uniform(-10, 10) for q in hits for cid in pool}
+        rag = _store_and_scores(configure, monkeypatch, hits, scores)
+        extra = rng.sample(["r", "s", "t"], rng.randrange(1, 4))
+        alone, both = ([c["id"] for c in rag.retrieve("q", extra_queries=e)] for e in ((), extra))
+        assert both[:len(alone)] == alone and len(set(both)) == len(both) and len(both) <= len(alone) + 6
 
 
 # --- 7: output limits (property) ---
@@ -392,3 +425,12 @@ def test_q1_logs_and_response_carry_counts_never_a_rewrite(configure, monkeypatc
     logged = [r.getMessage() for r in caplog.records]
     logged += [p.read_text(errors="replace") for p in main.LOG_DIR.rglob("*") if p.is_file()]
     assert not any(marker in line for line in logged)
+
+
+@pytest.mark.parametrize("value", [0, 13, -1, True, 1.5, "6", None])
+def test_q1_a_bad_query_rewrite_add_stops_the_start_by_name(configure, cleanup, value):
+    cfg = configure("default", provider="anthropic")
+    cfg["rag"]["query_rewrite_add"] = value
+    sys.modules.pop("gateway.main", None)
+    with pytest.raises(ValueError, match="rag.query_rewrite_add must be 1 to 12"):
+        importlib.import_module("gateway.main")

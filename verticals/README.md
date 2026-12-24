@@ -42,8 +42,10 @@ still not be supported by passage n, so a vertical turns this on only after a su
 Search-query rewrite (`rag.query_rewrite`, `core/gateway/rewrite.py` and `rag.retrieve`, 0 or 1, default 0; anything
 else is refused at startup by name): with 1, before searching, the gateway asks the configured model once per question,
 with the fixed text `core/config/rewrite.txt`, for up to 3 search queries naming the technical terms a question in
-everyday words may be about, and searches the question and those queries over the same collections, ranking every
-candidate by its best score (exact-ID lookup still reads the user's question only, and exact hits still come first).
+everyday words may be about, and searches the question and those queries over the same collections. The queries only
+add: the first `rag.top_k` passages are exactly the ones the question alone gives, in the same order, and after them
+come up to `rag.query_rewrite_add` passages (1 to 12, default 6) that only the extra queries found, best score first.
+Exact-ID lookup still reads the user's question only, and exact hits still come first.
 One extra model call per question, through the one model path, so `local_only` holds for it. The rewrites only find
 passages: they are never shown, never logged, and never sent to the answering prompt, which stays the instruction, the
 passages and the user's own question. A failed rewrite call falls back to the question alone. `/api/chat` reports

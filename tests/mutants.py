@@ -64,9 +64,9 @@ MUTANTS = [
         "id": "M5",
         "what": "exact-ID lookups run only in the primary collection",
         "file": "core/gateway/rag.py",
-        "old": '        rules = _exact_id_rules(col_name, cfg["collection"])\n',
-        "new": ('        rules = _exact_id_rules(col_name, cfg["collection"])'
-                ' if col_name == cfg["collection"] else []\n'),
+        "old": '        for rule in _exact_id_rules(col_name, cfg["collection"]):\n',
+        "new": ('        for rule in (_exact_id_rules(col_name, cfg["collection"])'
+                ' if col_name == cfg["collection"] else []):\n'),
         "twins": ["test_t8_exact_id_in_non_primary_collection",
                   "test_t8_every_reference_every_collection",
                   "test_t2_exact_id_behaviour_matches_5dc8634"],
@@ -161,8 +161,8 @@ MUTANTS = [
         "id": "M17",
         "what": "G3: semantic search returns wiki pages again",
         "file": "core/gateway/rag.py",
-        "old": '            if is_wiki_chunk(chunk_id, results["metadatas"][0][i]):\n',
-        "new": "            if False:\n",
+        "old": '        if is_wiki_chunk(chunk_id, results["metadatas"][0][i]):\n',
+        "new": "        if False:\n",
         "twins": ["test_g3_core_prompt_has_no_lesson_refinement_or_wiki"],
     },
     {
@@ -975,16 +975,27 @@ MUTANTS = [
         "what": "Q1 query rewrite: exact-ID lookup reads the rewrites too",
         "file": "core/gateway/rag.py",
         "old": "            _exact_lookup(col, rule, query, seen_ids)\n",
-        "new": "            _exact_lookup(col, rule, \" \".join(queries), seen_ids)\n",
+        "new": "            _exact_lookup(col, rule, \" \".join([query, *extra_queries]), seen_ids)\n",
         "twins": ["test_q1_exact_id_lookup_reads_the_question_only"],
     },
     {
         "id": "Q6",
-        "what": "Q1 query rewrite: the reranker scores the question alone (the rewrites only widen the candidates)",
+        "what": "Q1 query rewrite: the added passages are ranked by the first rewrite's score alone",
         "file": "core/gateway/rag.py",
-        "old": "    queries = [query, *extra_queries]\n    pairs = [(q, c[\"text\"]) for q in queries for c in chunks]\n",
-        "new": "    queries = [query]\n    pairs = [(q, c[\"text\"]) for q in queries for c in chunks]\n",
-        "twins": ["test_q1_rank_is_the_best_score_over_the_question_and_the_rewrites"],
+        "old": "query_rewrite_add(config), extra_queries=extra_queries[1:])\n",
+        "new": "query_rewrite_add(config))\n",
+        "twins": ["test_q1_added_passages_are_new_ranked_by_the_best_rewrite_score_and_capped"],
+    },
+    {
+        "id": "Q6b",
+        "what": "Q1 query rewrite: one shared ranking over all queries (the rewrites push the question's passages out)",
+        "file": "core/gateway/rag.py",
+        "old": "    held = {c[\"id\"] for c in own}\n",
+        "new": ("    pool = _by_distance({**extra_ids, **seen_ids})\n"
+                "    return _rerank(query, pool, top_k, extra_queries=extra_queries)\n"
+                "    held = {c[\"id\"] for c in own}\n"),
+        "twins": ["test_q1_the_rewrites_never_push_out_the_questions_own_passages",
+                  "test_q1_own_passages_first_holds_over_generated_scores"],
     },
     {
         "id": "Q8",
