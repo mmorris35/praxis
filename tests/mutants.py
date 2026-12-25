@@ -289,7 +289,7 @@ MUTANTS = [
         "id": "C1",
         "what": "the citation check passes everything through",
         "file": "core/gateway/cite.py",
-        "old": "            if _cited(s, n_sources):\n",
+        "old": "            if _cited(s, n_sources) and _says_something(s, known):\n",
         "new": "            if True:\n",
         "twins": ["test_p2_uncited_sentence_dropped", "test_p2_api_chat_applies_the_check"],
     },
@@ -357,6 +357,62 @@ MUTANTS = [
         "old": "    return bool(spans) and all(1 <= lo <= hi <= n_sources for lo, hi in spans)\n",
         "new": "    return \"(source\" in sentence.lower() or (bool(spans) and all(1 <= lo <= hi <= n_sources for lo, hi in spans))\n",
         "twins": ["test_p2_parenthesised_form_keeps_every_range_rule"],
+    },
+    {
+        "id": "C11",
+        "what": "a citation alone is an answer again",
+        "file": "core/gateway/cite.py",
+        "old": "            if _cited(s, n_sources) and _says_something(s, known):\n",
+        "new": "            if _cited(s, n_sources):\n",
+        "twins": ["test_p7_only_references_is_no_answer", "test_p7_the_answer_path_and_the_retry"],
+    },
+    {
+        "id": "C12",
+        "what": "a source's heading line copied from the prompt is an answer again",
+        "file": "core/gateway/cite.py",
+        "old": "        if _CITE.match(body.lstrip(\" *_>\")) and tuple(_words(body, known)) in headings:",
+        "new": "        if False:",
+        "twins": ["test_p7_a_copied_source_heading_is_no_answer"],
+    },
+    {
+        "id": "C13",
+        "what": "the answer path does not hand the prompt's passages to the check",
+        "file": "core/gateway/llm.py",
+        "old": "    checked, dropped = check(reply, n_sources, no_citation, context=context)\n    dropped_first",
+        "new": "    checked, dropped = check(reply, n_sources, no_citation, context=\"\")\n    dropped_first",
+        "twins": ["test_p7_the_answer_path_and_the_retry"],
+    },
+    {
+        "id": "C14",
+        "what": "short real answers are dropped as bare references (three words needed)",
+        "file": "core/gateway/cite.py",
+        "old": "    return any(w not in _reference_words() for w in _words(sentence, known))\n",
+        "new": "    return sum(w not in _reference_words() for w in _words(sentence, known)) >= 3\n",
+        "twins": ["test_p7_a_short_real_answer_stays"],
+    },
+    {
+        "id": "C16",
+        "what": "an answer that is the name of its source is taken for a copied heading",
+        "file": "core/gateway/cite.py",
+        "old": "        if _CITE.match(body.lstrip(\" *_>\")) and tuple(",
+        "new": "        if tuple(",
+        "twins": ["test_p7_an_answer_that_is_the_name_of_its_source_stays"],
+    },
+    {
+        "id": "C17",
+        "what": "any address counts as nothing, not only the sources' own",
+        "file": "core/gateway/cite.py",
+        "old": "for m in _URL.finditer(text)) if u not in known]\n",
+        "new": "for m in _URL.finditer(text)) if False]\n",
+        "twins": ["test_p7_an_address_the_passage_gives_is_an_answer_and_the_sources_own_is_not"],
+    },
+    {
+        "id": "C15",
+        "what": "the list of reference words is not read (Source: [17] is an answer)",
+        "file": "core/gateway/cite.py",
+        "old": '        _reference = {str(w).lower() for w in data.get("reference_words", [])}\n',
+        "new": "        _reference = set()\n",
+        "twins": ["test_p7_only_references_is_no_answer"],
     },
     {
         "id": "C7",
@@ -868,10 +924,10 @@ MUTANTS = [
         "what": "M8 cite retry: the retry loops until something is cited (more than one retry)",
         "file": "core/gateway/llm.py",
         "old": ("        reply = await complete(system, system=system, history=history)\n"
-                "        checked, dropped = check(reply, n_sources, no_citation)\n"),
+                "        checked, dropped = check(reply, n_sources, no_citation, context=context)\n"),
         "new": ("        for _ in range(3):\n"
                 "            reply = await complete(system, system=system, history=history)\n"
-                "            checked, dropped = check(reply, n_sources, no_citation)\n"
+                "            checked, dropped = check(reply, n_sources, no_citation, context=context)\n"
                 "            if checked != (no_citation or DEFAULT_NO_CITATION):\n"
                 "                break\n"),
         "twins": ["test_m8_a_model_that_never_cites_is_asked_exactly_twice"],
@@ -932,9 +988,9 @@ MUTANTS = [
         "what": "M8 cite retry: the retried reply is checked but the first check's result is returned",
         "file": "core/gateway/llm.py",
         "old": ("        reply = await complete(system, system=system, history=history)\n"
-                "        checked, dropped = check(reply, n_sources, no_citation)\n"),
+                "        checked, dropped = check(reply, n_sources, no_citation, context=context)\n"),
         "new": ("        reply = await complete(system, system=system, history=history)\n"
-                "        check(reply, n_sources, no_citation)\n"),
+                "        check(reply, n_sources, no_citation, context=context)\n"),
         "twins": ["test_m8_api_chat_reports_the_retry_and_cites_the_final_answer"],
     },
     {

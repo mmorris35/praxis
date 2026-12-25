@@ -154,7 +154,7 @@ async def answer(question: str, context: str, n_sources: int) -> tuple[str, int,
     from .domain import get_domain
     no_citation = get_domain().get("no_citation_message", "")
     reply = await chat(question, context)   # the first ask: the one builder of the three-thing prompt
-    checked, dropped = check(reply, n_sources, no_citation)
+    checked, dropped = check(reply, n_sources, no_citation, context=context)
     dropped_first, retried = dropped, False
     kept_nothing = checked == (no_citation or DEFAULT_NO_CITATION)
     if _load_config()["llm"].get("cite_retry", 0) == 1 and kept_nothing and dropped >= 1:
@@ -162,5 +162,5 @@ async def answer(question: str, context: str, n_sources: int) -> tuple[str, int,
         system = instruction()
         history = [{"role": "user", "content": user_message(question, context)}, {"role": "assistant", "content": reply}]
         reply = await complete(system, system=system, history=history)
-        checked, dropped = check(reply, n_sources, no_citation)
+        checked, dropped = check(reply, n_sources, no_citation, context=context)
     return checked, dropped, retried, dropped_first

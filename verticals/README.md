@@ -36,7 +36,7 @@ startup by name): with 1, when the citation check drops every sentence of a non-
 model once more in the same conversation, with the one instruction restated as the next user turn, and the second
 reply's check is final (at most one retry, so a fully uncited reply costs one extra model call). Both answer endpoints
 get it, through the one answer path; `/api/chat` reports `cite_retried`, and the CITE log line carries `retried` and
-`dropped_first` (counts only). The citation check verifies form, not support: a retried sentence that cites [n] may
+`dropped_first` (counts only). A reply of only references ("[4]", "Source: [17]", a source's heading copied from the prompt) counts as dropped. The citation check verifies form, not support: a retried sentence that cites [n] may
 still not be supported by passage n, so a vertical turns this on only after a support check of retried answers.
 
 Search-query rewrite (`rag.query_rewrite`, `core/gateway/rewrite.py` and `rag.retrieve`, 0 or 1, default 0; anything
