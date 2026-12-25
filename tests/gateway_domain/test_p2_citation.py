@@ -14,7 +14,7 @@ REQ = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"))
 
 def check(text, n=2, msg=""):
     from gateway.cite import check as c
-    return c(text, n, msg)
+    return c(text, n, msg, context="")
 
 
 def test_p2_all_cited_kept():

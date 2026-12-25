@@ -3,3 +3,6 @@
 abbreviations: [rev, e.g, i.e, no, nos, sec, secs, vol, vols, fig, figs, vs, etc, cf, al, approx, ch, art, para,
                 pp, p, dr, mr, mrs, ms, inc, ltd, co, corp, jan, feb, mar, apr, jun, jul, aug, sep, sept, oct, nov,
                 dec, u.s, u.k, st, ave, dept, est, min, max, no.]
+# Words that say nothing about the question when they stand with citations and nothing else ("Source: [17]",
+# "[6] and [16]"). A sentence of only these words, citations and addresses is no answer.
+reference_words: [source, sources, reference, references, citation, citations, ref, refs, see, also, and, or]
